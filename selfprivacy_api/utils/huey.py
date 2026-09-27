@@ -6,6 +6,7 @@ import atexit
 from os import environ
 from typing import Optional
 from huey import RedisHuey
+from huey.signals import SIGNAL_ERROR
 
 from selfprivacy_api.utils.otel import OTEL_ENABLED
 from selfprivacy_api.utils.redis_pool import RedisPool
@@ -86,6 +87,36 @@ huey = TracedRedisHuey(
     immediate=immediate(),
     utc=True,
 )
+
+@huey.signal(SIGNAL_ERROR)
+def _mark_job_failed_on_task_error(signal, task, exc=None):
+    """Mark a task's Job as ERROR when the task raises an unhandled exception.
+
+    Without this, an uncaught exception in a task (e.g. a missing binary in the
+    service PATH) leaves the associated Job stuck in RUNNING forever, which the
+    app renders as an infinite spinner. Marking the Job ERROR makes the failure
+    visible to the user instead.
+    """
+    # Lazy import to avoid an import cycle at module load time.
+    from selfprivacy_api.jobs import Job, Jobs, JobStatus
+
+    try:
+        candidates = list(getattr(task, "args", ()) or ()) + list(
+            (getattr(task, "kwargs", {}) or {}).values()
+        )
+        job = next((c for c in candidates if isinstance(c, Job)), None)
+        if job is None:
+            return
+        Jobs.update(
+            job=job,
+            status=JobStatus.ERROR,
+            status_text="Task failed unexpectedly",
+            error=f"{type(exc).__name__}: {exc}" if exc is not None else "Task failed",
+        )
+    except Exception:
+        # An error handler must never raise.
+        pass
+
 
 huey_async_helper = HueyAsyncHelper()
 
