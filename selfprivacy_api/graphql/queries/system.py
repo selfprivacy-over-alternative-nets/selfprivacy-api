@@ -32,6 +32,11 @@ class SystemDomainInfo:
     @strawberry.field
     async def required_dns_records(self) -> typing.List[DnsRecord]:
         """Collect all required DNS records for all services"""
+        # No registrar-managed DNS (provider == NONE: tunnel / onion / self-managed) → there is nowhere to
+        # enter records, so return an empty list instead of listing irrelevant A/CAA records. (self.provider
+        # may be the enum member or the raw "NONE" string depending on construction, so compare by value.)
+        if getattr(self.provider, "value", self.provider) == "NONE":
+            return []
         with tracer.start_as_current_span("SystemDomainInfo.required_dns_records"):
             return [
                 DnsRecord(
