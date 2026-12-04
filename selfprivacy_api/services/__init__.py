@@ -1,40 +1,40 @@
 """Services module."""
 
-import logging
-import base64
-import typing
-import json
 import asyncio
+import base64
+import logging
+import os
+import typing
+from os import listdir, makedirs, path
+from os.path import exists, join
+from shutil import copyfile, copytree, rmtree
+from threading import stack_size
 from typing import List
-from os import listdir, path, makedirs
-from os.path import join, exists
+
+import aiofiles
 from opentelemetry import trace
 
-from shutil import copyfile, copytree, rmtree
-from selfprivacy_api.jobs import Job, JobStatus, Jobs
-from selfprivacy_api.services.prometheus import Prometheus
-from selfprivacy_api.services.mailserver import MailServer
-
-from selfprivacy_api.services.service import Service, ServiceDnsRecord
-from selfprivacy_api.services.service import ServiceStatus
-from selfprivacy_api.services.remote import get_remote_service
-from selfprivacy_api.services.suggested import SuggestedServices
 import selfprivacy_api.utils.network as network_utils
-
+from selfprivacy_api.jobs import Job, Jobs, JobStatus
 from selfprivacy_api.services.api_icon import API_ICON
-from selfprivacy_api.utils import (
-    USERDATA_FILE,
-    DKIM_DIR,
-    SECRETS_FILE,
-    get_domain,
-    read_account_uri,
-)
-from selfprivacy_api.utils.block_devices import BlockDevices
+from selfprivacy_api.services.mailserver import MailServer
+from selfprivacy_api.services.prometheus import Prometheus
+from selfprivacy_api.services.service import Service, ServiceDnsRecord, ServiceStatus
+from selfprivacy_api.services.suggested import SuggestedServices
 from selfprivacy_api.services.templated_service import (
     SP_MODULES_DEFINITIONS_PATH,
     SP_SUGGESTED_MODULES_PATH,
     TemplatedService,
 )
+from selfprivacy_api.utils import (
+    DKIM_DIR,
+    SECRETS_FILE,
+    USERDATA_FILE,
+    get_domain,
+    read_account_uri,
+)
+from selfprivacy_api.utils.block_devices import BlockDevices
+from selfprivacy_api.utils.request_memo import request_memoized
 
 CONFIG_STASH_DIR = "/etc/selfprivacy/dump"
 KANIDM_A_RECORD = "auth"
@@ -53,6 +53,13 @@ class ServiceManager(Service):
 
     @staticmethod
     async def get_service_by_id(service_id: str) -> typing.Optional[Service]:
+        return await request_memoized(
+            ("get_service_by_id", service_id),
+            lambda: ServiceManager._get_service_by_id(service_id),
+        )
+
+    @staticmethod
+    async def _get_service_by_id(service_id: str) -> typing.Optional[Service]:
         with tracer.start_as_current_span("get_service_by_id") as span:
             span.set_attribute("service_id", service_id)
 
@@ -198,7 +205,7 @@ class ServiceManager(Service):
         return True
 
     @staticmethod
-    def is_installed() -> bool:
+    async def is_installed() -> bool:
         return True
 
     @staticmethod
@@ -336,18 +343,32 @@ class ServiceManager(Service):
         rmtree(cls.dump_dir(), ignore_errors=True)
 
 
-# @redis_cached_call(ttl=30)
+# {service_id: ((st_mtime_ns, st_size, st_ino), TemplatedService)}
+_templated_service_cache: dict[str, tuple[tuple[int, int, int], TemplatedService]] = {}
+
+
 async def get_templated_service(service_id: str) -> TemplatedService:
     with tracer.start_as_current_span(
         "fetch_templated_service", attributes={"service_id": service_id}
     ) as span:
-        if not exists(path.join(SP_MODULES_DEFINITIONS_PATH, service_id)):
+        definiton_path = path.join(SP_MODULES_DEFINITIONS_PATH, service_id)
+        try:
+            stat = os.stat(definiton_path)
+        except FileNotFoundError:
             raise FileNotFoundError(f"Service definition for {service_id} not found")
-        with open(
-            path.join(SP_MODULES_DEFINITIONS_PATH, service_id), "r", encoding="utf-8"
-        ) as f:
-            service_data = f.read()
-    return TemplatedService(service_id, service_data)
+        stat_key = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+
+        cached = _templated_service_cache.get(service_id)
+        if cached is not None and cached[0] == stat_key:
+            span.set_attribute("cache_hit", True)
+            return cached[1]
+
+        span.set_attribute("cache_hit", False)
+        async with aiofiles.open(definiton_path, "r", encoding="utf-8") as f:
+            service_data = await f.read()
+        service = TemplatedService(service_id, service_data)
+        _templated_service_cache[service_id] = (stat_key, service)
+        return service
 
 
 DUMMY_SERVICES = []
@@ -360,8 +381,14 @@ HARDCODED_SERVICES: list[Service] = [
 ]
 
 
-@tracer.start_as_current_span("get_services")
 async def get_services(exclude_remote=False) -> list[Service]:
+    return await request_memoized(
+        ("get_services", exclude_remote), lambda: _get_services(exclude_remote)
+    )
+
+
+@tracer.start_as_current_span("get_services")
+async def _get_services(exclude_remote=False) -> list[Service]:
     if "ONLY_DUMMY_SERVICE" in TEST_FLAGS:
         return DUMMY_SERVICES
     if "DUMMY_SERVICE_AND_API" in TEST_FLAGS:
@@ -399,18 +426,28 @@ async def get_services(exclude_remote=False) -> list[Service]:
 
 @tracer.start_as_current_span("get_templated_services")
 async def get_templated_services(ignored_services: list[str]) -> list[Service]:
+    async def load_service(module: str) -> typing.Optional[TemplatedService]:
+        """
+        Wrap get_templated_server, so if the service definition is invalid,
+        the error doesn't cascade into erroring entire task group.
+        """
+        try:
+            return await get_templated_service(module)
+        except Exception as e:
+            logger.error(f"Failed to load service {module}: {e}")
+            return None
+
     templated_services = []
     if path.exists(SP_MODULES_DEFINITIONS_PATH):
-        tasks: list[asyncio.Task[TemplatedService]] = []
+        tasks: list[asyncio.Task[typing.Optional[TemplatedService]]] = []
         async with asyncio.TaskGroup() as tg:
             for module in listdir(SP_MODULES_DEFINITIONS_PATH):
                 if module in ignored_services:
                     continue
-                tasks.append(tg.create_task(get_templated_service(module)))
+                tasks.append(tg.create_task(load_service(module)))
         for task in tasks:
-            try:
-                templated_services.append(task.result())
-            except Exception as e:
-                logger.error(f"Failed to load service: {e}")
+            service = task.result()
+            if service is not None:
+                templated_services.append(service)
 
     return templated_services

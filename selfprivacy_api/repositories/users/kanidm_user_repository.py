@@ -1,54 +1,83 @@
-from json import JSONDecodeError
-from typing import Any, Optional, Union
-import subprocess
-import re
-import os
+import asyncio
+import gettext
+import json
 import logging
-import httpx
+import os
+import subprocess
+from typing import Any, Optional, Union
 
-from selfprivacy_api.models.group import Group, get_default_grops
-from selfprivacy_api.repositories.users.exceptions import (
-    NoPasswordResetLinkFoundInResponse,
+import aiofiles
+import httpx
+from opentelemetry import trace
+
+from selfprivacy_api.exceptions.users import (
     UserAlreadyExists,
     UserNotFound,
     UserOrGroupNotFound,
 )
-from selfprivacy_api.repositories.users.exceptions_kanidm import (
+from selfprivacy_api.exceptions.kanidm import (
     FailedToGetValidKanidmToken,
     KanidmCliSubprocessError,
     KanidmDidNotReturnAdminPassword,
     KanidmQueryError,
     KanidmReturnEmptyResponse,
     KanidmReturnUnknownResponseType,
+    NoPasswordResetLinkFoundInResponse,
 )
-from selfprivacy_api.services import KANIDM_A_RECORD
-from selfprivacy_api.utils import get_domain, temporary_env_var
-from selfprivacy_api.utils.redis_pool import RedisPool
+from selfprivacy_api.models.group import Group, get_default_grops
 from selfprivacy_api.models.user import UserDataUser, UserDataUserOrigin
 from selfprivacy_api.repositories.users.abstract_user_repository import (
     AbstractUserRepository,
 )
-
+from selfprivacy_api.services import KANIDM_A_RECORD
+from selfprivacy_api.utils import get_domain, temporary_env_var
+from selfprivacy_api.utils.redis_pool import RedisPool
 
 REDIS_TOKEN_KEY = "kanidm:token"
 
 SP_ADMIN_GROUPS = ["sp.admins"]
 SP_DEFAULT_GROUPS = ["sp.full_users"]
 
+
 logger = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
+
+_ = gettext.gettext
 
 
 def get_kanidm_url():
     return f"https://auth.{get_domain()}"
 
 
+_kanidm_client: Optional[httpx.AsyncClient] = None
+
+
+def kanidm_client() -> httpx.AsyncClient:
+    global _kanidm_client
+    if _kanidm_client is None:
+        _kanidm_client = httpx.AsyncClient(timeout=15)
+    return _kanidm_client
+
+
 class KanidmAdminToken:
     """
     Manages the administrative token for Kanidm.
 
+    Token sources, in priority order: the Redis cache, the token file
+    provided by the NixOS module (KANIDM_ADMIN_TOKEN_FILE), and, as a
+    last resort with real side effects (idm_admin password reset, token
+    minted on the service account), CLI regeneration.
+
     Methods:
-        get() -> str:
-            Retrieves the current administrative token. If absent, resets the admin password and creates a new token.
+        get(rejected_token=None) -> str:
+            Retrieves the current administrative token. With
+            `rejected_token` set (a token Kanidm just refused), skips the
+            Redis cache and only adopts the environment token if it
+            differs from the rejected one and passes a probe request;
+            otherwise regenerates.
+
+        _is_token_valid(token: str) -> bool:
+            Probes kanidm with one request to check a candidate token.
 
         _create_and_save_token(kanidm_admin_password: str) -> str:
             Creates a new token using the admin password and saves it to Redis.
@@ -58,34 +87,34 @@ class KanidmAdminToken:
 
         _delete_kanidm_token_from_db() -> None:
             Deletes the admin token from Redis.
-
-        _is_token_valid() -> bool:
-            Sends a request to kanidm to check the validity of the token.
     """
 
     @staticmethod
-    async def get() -> str:
-        redis = RedisPool().get_connection_async()
-        kanidm_admin_token: str | None = await redis.get(REDIS_TOKEN_KEY)
+    async def get(rejected_token: Optional[str] = None) -> str:
+        if rejected_token is None:
+            redis = RedisPool().get_connection_async()
+            kanidm_admin_token: str | None = await redis.get(REDIS_TOKEN_KEY)
+            if kanidm_admin_token:
+                return kanidm_admin_token
 
-        if kanidm_admin_token and await KanidmAdminToken._is_token_valid(
-            kanidm_admin_token
-        ):
-            return kanidm_admin_token
-
-        logging.warning(
-            "The Kanidm admin token from Redis is missing or invalid. Trying to retrieve it from the environment."
-        )
+            logging.warning(
+                "No Kanidm admin token in Redis. "
+                "Trying to retrieve it from the environment."
+            )
 
         new_kanidm_admin_token = await KanidmAdminToken._get_admin_token_from_env()
-        if new_kanidm_admin_token and await KanidmAdminToken._is_token_valid(
-            new_kanidm_admin_token
-        ):
-            return new_kanidm_admin_token
+        if new_kanidm_admin_token is not None:
+            if rejected_token is None:
+                # Used optimistically; a rejection is handled by
+                # _send_query's retry.
+                return new_kanidm_admin_token
+            if new_kanidm_admin_token != rejected_token and (
+                await KanidmAdminToken._is_token_valid(new_kanidm_admin_token)
+            ):
+                # The environment token was rotated since we cached it.
+                return new_kanidm_admin_token
 
-        logging.warning(
-            "The Kanidm admin token from the environment is missing or invalid. Regenerating."
-        )
+        logging.warning("The Kanidm admin token is missing or invalid. Regenerating.")
 
         kanidm_admin_password = KanidmAdminToken._reset_and_save_idm_admin_password()
         return await KanidmAdminToken._create_and_save_token(kanidm_admin_password)
@@ -101,15 +130,16 @@ class KanidmAdminToken:
             )
             return None
         try:
-            with open(token_path, "r") as file:
-                token = file.read().strip()
+            async with aiofiles.open(token_path, mode="r") as file:
+                token = await file.read()
+                token = token.strip()
                 if not token:
                     logger.warning(
                         "KANIDM_ADMIN_TOKEN_FILE is empty. "
                         "The Kanidm admin token will be generated."
                     )
                     return None
-                await redis.set("kanidm:token", token)
+                await redis.set(REDIS_TOKEN_KEY, token)
                 return token
         except FileNotFoundError:
             logger.warning(
@@ -129,91 +159,103 @@ class KanidmAdminToken:
         redis = RedisPool().get_connection_async()
 
         with temporary_env_var(key="KANIDM_PASSWORD", value=kanidm_admin_password):
+            command = ["kanidm", "login", "-D", "idm_admin"]
+
             try:
-                subprocess.run(["kanidm", "login", "-D", "idm_admin"], check=True)
-
-                output = subprocess.check_output(
-                    [
-                        "kanidm",
-                        "service-account",
-                        "api-token",
-                        "generate",
-                        "--readwrite",
-                        "sp.selfprivacy-api.service-account",
-                        "kanidm_service_account_token",
-                    ],
-                    text=True,
+                proc = await asyncio.create_subprocess_exec(
+                    *command,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
                 )
-            except subprocess.CalledProcessError as error:
-                logger.error(f"Error creating Kanidm token: {str(error.output)}")
-                raise KanidmCliSubprocessError(error=str(error.output))
+                _, stderr = await proc.communicate()
+                if proc.returncode != 0:
+                    raise KanidmCliSubprocessError(
+                        command=" ".join(command),
+                        error=stderr.decode(errors="replace"),
+                    )
 
-        kanidm_admin_token = output.splitlines()[-1]
+                command = [
+                    "kanidm",
+                    "service-account",
+                    "api-token",
+                    "generate",
+                    "--readwrite",
+                    "sp.selfprivacy-api.service-account",
+                    "kanidm_service_account_token",
+                ]
 
-        await redis.set("kanidm:token", kanidm_admin_token)
+                proc = await asyncio.create_subprocess_exec(
+                    *command,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                stdout, stderr = await proc.communicate()
+                if proc.returncode != 0:
+                    raise KanidmCliSubprocessError(
+                        command=" ".join(command),
+                        error=stderr.decode(errors="replace"),
+                    )
+
+            except OSError as error:
+                raise KanidmCliSubprocessError(
+                    command=" ".join(command),
+                    error=str(error),
+                )
+
+        kanidm_admin_token = stdout.decode(errors="replace").splitlines()[-1]
+
+        await redis.set(REDIS_TOKEN_KEY, kanidm_admin_token)
         return kanidm_admin_token
 
     @staticmethod
     def _reset_and_save_idm_admin_password() -> str:
+        command = [
+            "kanidmd",
+            "scripting",
+            "recover-account",
+            "idm_admin",
+            "-c",
+            "/etc/kanidm/server.toml",
+        ]
+
         output = subprocess.check_output(
-            [
-                "kanidmd",
-                "recover-account",
-                "-c",
-                "/etc/kanidm/server.toml",
-                "idm_admin",
-                "-o",
-                "json",
-            ],
+            command,
             text=True,
         )
 
-        match = re.search(r'"password":"([^"]+)"', output)
-        if match:
-            new_kanidm_admin_password = match.group(
-                1
-            )  # we have many non-JSON strings in output
-        else:
-            raise KanidmDidNotReturnAdminPassword
+        try:
+            response = json.loads(output)
+        except json.JSONDecodeError as error:
+            raise KanidmDidNotReturnAdminPassword(
+                command=" ".join(command),
+                output=output,
+            ) from error
+
+        new_kanidm_admin_password = response.get("output")
+        if (
+            not isinstance(new_kanidm_admin_password, str)
+            or not new_kanidm_admin_password
+        ):
+            raise KanidmDidNotReturnAdminPassword(
+                command=" ".join(command),
+                output=output,
+            )
 
         return new_kanidm_admin_password
 
     @staticmethod
     async def _is_token_valid(token: str) -> bool:
-        endpoint = f"{get_kanidm_url()}/v1/person/root"
         try:
-            async with httpx.AsyncClient() as client:
-                response = await client.get(
-                    endpoint,
-                    headers={
-                        "Authorization": f"Bearer {token}",
-                        "Content-Type": "application/json",
-                    },
-                    timeout=1,
-                )
-
-        except (
-            httpx.TimeoutException,
-            httpx.ConnectError,
-            httpx.RequestError,
-        ) as error:
-            raise KanidmQueryError(
-                error_text=f"Kanidm is not responding to requests. Error: {str(error)}",
-                endpoint=endpoint,
-                method="GET",
+            response = await kanidm_client().get(
+                f"{get_kanidm_url()}/v1/person/root",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/json",
+                },
             )
-
-        except Exception as error:
-            raise KanidmQueryError(error_text=error, endpoint=endpoint)
-
-        response_data = response.json()
-
-        # we do not handle the other errors, this is handled by the main function in KanidmUserRepository._send_query
-        if response.status_code != 200:
-            if isinstance(response_data, str) and response_data == "notauthenticated":
-                logger.error("Kanidm token is not valid")
-                return False
-        return True
+        except httpx.HTTPError:
+            return False
+        return response.status_code == 200
 
     @staticmethod
     async def _delete_kanidm_token_from_db() -> None:
@@ -231,7 +273,12 @@ class KanidmUserRepository(AbstractUserRepository):
         return [item for item in groups if item not in get_default_grops()]
 
     @staticmethod
-    def _check_response_type_and_not_empty(data_type: str, response_data: Any) -> None:
+    def _check_response_type_and_not_empty(
+        data_type: str,
+        response_data: Any,
+        endpoint: str,
+        method: str,
+    ) -> None:
         """
         Validates the type and that content of the response data is not empty.
 
@@ -245,15 +292,23 @@ class KanidmUserRepository(AbstractUserRepository):
         """
 
         if response_data is None:
-            raise KanidmReturnEmptyResponse
+            raise KanidmReturnEmptyResponse(endpoint=endpoint, method=method)
 
         if data_type == "list":
             if not isinstance(response_data, list):
-                raise KanidmReturnUnknownResponseType(response_data=response_data)
+                raise KanidmReturnUnknownResponseType(
+                    response_data=response_data,
+                    endpoint=endpoint,
+                    method=method,
+                )
 
         elif data_type == "dict":
             if not isinstance(response_data, dict):
-                raise KanidmReturnUnknownResponseType(response_data=response_data)
+                raise KanidmReturnUnknownResponseType(
+                    response_data=response_data,
+                    endpoint=endpoint,
+                    method=method,
+                )
 
     @staticmethod
     def _check_user_origin_by_memberof(
@@ -303,69 +358,106 @@ class KanidmUserRepository(AbstractUserRepository):
 
         full_endpoint = f"{get_kanidm_url()}/v1/{endpoint}"
 
-        try:
-            async with httpx.AsyncClient() as client:
-                response = await client.request(
-                    method,
-                    full_endpoint,
-                    json=data,
-                    headers={
-                        "Authorization": f"Bearer {await KanidmAdminToken.get()}",
-                        "Content-Type": "application/json",
-                    },
-                    timeout=1,
-                )
+        with tracer.start_as_current_span(f"kanidm.query {method} {endpoint}") as span:
+            span.set_attribute("kanidm.endpoint", endpoint)
+            span.set_attribute("http.method", method)
 
-                response_data = response.json()
+            rejected_token = None
+            for attempt in (1, 2):
+                token = await KanidmAdminToken.get(rejected_token=rejected_token)
+                try:
+                    response = await kanidm_client().request(
+                        method,
+                        full_endpoint,
+                        json=data,
+                        headers={
+                            "Authorization": f"Bearer {token}",
+                            "Content-Type": "application/json",
+                        },
+                    )
 
-        except JSONDecodeError as error:
-            logger.error(f"Kanidm query error: {str(error)}")
-            raise KanidmQueryError(
-                error_text=f"No JSON found in Kanidm response. Error: {str(error)}",
-                endpoint=full_endpoint,
-                method=method,
-            )
-        except (
-            httpx.TimeoutException,
-            httpx.ConnectError,
-            httpx.RequestError,
-        ) as error:
-            raise KanidmQueryError(
-                error_text=f"Kanidm is not responding to requests. Error: {str(error)}",
-                endpoint=endpoint,
-                method=method,
-            )
+                    span.set_attribute("http.status_code", response.status_code)
+                    response_data = response.json()
 
-        except Exception as error:
-            logger.error(f"Kanidm query error: {str(error)}")
-            raise KanidmQueryError(
-                error_text=error, endpoint=full_endpoint, method=method
-            )
-
-        if response.status_code != 200:
-            if isinstance(response_data, dict):
-                plugin_error = response_data.get("plugin", {})
-                if plugin_error.get("attrunique") == "duplicate value detected":
-                    raise UserAlreadyExists  # does it work only for user? NO ONE KNOWS
-
-            if isinstance(response_data, str):
-                if response_data == "nomatchingentries":
-                    raise UserOrGroupNotFound  # does it work only for user? - NO
-                elif response_data == "accessdenied":
+                except json.JSONDecodeError as error:
                     raise KanidmQueryError(
-                        error_text="Kanidm access issue",
                         endpoint=full_endpoint,
                         method=method,
+                        description=_("No JSON found in Kanidm response."),
+                        error_text=error,
                     )
-                elif response_data == "notauthenticated":
-                    raise FailedToGetValidKanidmToken
+                except httpx.RequestError as error:
+                    raise KanidmQueryError(
+                        endpoint=endpoint,
+                        method=method,
+                        error_text=error,
+                        description=_("Kanidm is not responding to requests."),
+                    )
 
-            logger.error(f"Kanidm query error: {response.text}")
+                except Exception as error:
+                    raise KanidmQueryError(
+                        endpoint=full_endpoint,
+                        method=method,
+                        error_text=error,
+                    )
+
+                if (
+                    attempt == 1
+                    and response.status_code != 200
+                    and response_data == "notauthenticated"
+                ):
+                    await KanidmAdminToken._delete_kanidm_token_from_db()
+                    span.add_event("Kanidm token rejected, retrying with a new one")
+                    rejected_token = token
+                    continue
+
+                if response.status_code != 200:
+                    KanidmUserRepository._raise_for_error_response(
+                        response, response_data, full_endpoint, method
+                    )
+
+                return response_data
+
             raise KanidmQueryError(
-                error_text=response.text, endpoint=full_endpoint, method=method
+                endpoint=endpoint,
+                method=method,
+                error_text="",
+                description=_("We somehow got into unreachable code."),
             )
 
-        return response_data
+    @staticmethod
+    def _raise_for_error_response(
+        response: httpx.Response,
+        response_data: dict | list | str,
+        full_endpoint: str,
+        method: str,
+    ) -> None:
+        """
+        Translate a non-200 Kanidm response into the appropriate exception.
+
+        Always raises; never returns normally.
+        """
+
+        if isinstance(response_data, dict):
+            # Kanidm reports uniqueness failures with "conflicting_attributes".
+            if "conflicting_attributes" in response_data:
+                raise UserAlreadyExists  # does it work only for user? NO ONE KNOWS
+
+        if isinstance(response_data, str):
+            if response_data == "nomatchingentries":
+                raise UserOrGroupNotFound  # does it work only for user? - NO
+            elif response_data == "accessdenied":
+                raise KanidmQueryError(
+                    endpoint=full_endpoint,
+                    method=method,
+                    error_text=_("Kanidm access issue"),
+                )
+            elif response_data == "notauthenticated":
+                raise FailedToGetValidKanidmToken
+
+        raise KanidmQueryError(
+            error_text=response.text, endpoint=full_endpoint, method=method
+        )
 
     @staticmethod
     async def create_user(
@@ -442,12 +534,17 @@ class KanidmUserRepository(AbstractUserRepository):
             FailedToGetValidKanidmToken: If a valid Kanidm token could not be retrieved.
         """
 
+        endpoint = "person"
+        method = "GET"
         users_data = await KanidmUserRepository._send_query(
-            endpoint="person", method="GET"
+            endpoint=endpoint, method=method
         )
 
         KanidmUserRepository._check_response_type_and_not_empty(
-            data_type="list", response_data=users_data
+            data_type="list",
+            response_data=users_data,
+            endpoint=endpoint,
+            method=method,
         )
 
         users = []
@@ -574,14 +671,19 @@ class KanidmUserRepository(AbstractUserRepository):
             FailedToGetValidKanidmToken: If a valid Kanidm token could not be retrieved.
         """
 
+        endpoint = f"person/{username}"
+        method = "GET"
         user_data = await KanidmUserRepository._send_query(
-            endpoint=f"person/{username}",
-            method="GET",
+            endpoint=endpoint,
+            method=method,
         )
 
         try:
             KanidmUserRepository._check_response_type_and_not_empty(
-                data_type="dict", response_data=user_data
+                data_type="dict",
+                endpoint=endpoint,
+                method=method,
+                response_data=user_data,
             )
         except KanidmReturnEmptyResponse:
             raise UserNotFound
@@ -624,7 +726,6 @@ class KanidmUserRepository(AbstractUserRepository):
 
         Raises:
             NoPasswordResetLinkFoundInResponse: If no token is found in the response.
-            KanidmReturnEmptyResponse: If the response from Kanidm is empty.
             KanidmQueryError: If an error occurs while generating the link.
             KanidmReturnUnknownResponseType: If response type is unknown.
 
@@ -634,24 +735,28 @@ class KanidmUserRepository(AbstractUserRepository):
             FailedToGetValidKanidmToken: If a valid Kanidm token could not be retrieved.
         """
 
+        method = "GET"
+        endpoint = f"person/{username}/_credential/_update_intent"
         data = await KanidmUserRepository._send_query(
-            endpoint=f"person/{username}/_credential/_update_intent",
-            method="GET",
+            endpoint=endpoint,
+            method=method,
         )
 
         KanidmUserRepository._check_response_type_and_not_empty(
-            data_type="dict", response_data=data
+            endpoint=endpoint,
+            method=method,
+            data_type="dict",
+            response_data=data,
         )
 
         token = data.get("token", None)  # type: ignore
 
-        if not token:
-            raise KanidmReturnEmptyResponse
-
         if token:
             return f"https://{KANIDM_A_RECORD}.{get_domain()}/ui/reset?token={token}"
 
-        raise NoPasswordResetLinkFoundInResponse
+        raise NoPasswordResetLinkFoundInResponse(
+            endpoint=endpoint, method=method, data=data
+        )
 
     @staticmethod
     async def get_groups() -> list[Group]:
@@ -672,13 +777,18 @@ class KanidmUserRepository(AbstractUserRepository):
             FailedToGetValidKanidmToken: If a valid Kanidm token could not be retrieved.
         """
 
+        endpoint = "group"
+        method = "GET"
         groups_list_data = await KanidmUserRepository._send_query(
-            endpoint="group",
-            method="GET",
+            endpoint=endpoint,
+            method=method,
         )
 
         KanidmUserRepository._check_response_type_and_not_empty(
-            data_type="list", response_data=groups_list_data
+            endpoint=endpoint,
+            method=method,
+            data_type="list",
+            response_data=groups_list_data,
         )
 
         groups = []

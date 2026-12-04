@@ -2,8 +2,8 @@
 
 # pylint: disable=too-few-public-methods
 
-import gettext
 import datetime
+import gettext
 from typing import Optional
 
 import strawberry
@@ -11,20 +11,18 @@ from opentelemetry import trace
 from strawberry.types import Info
 
 from selfprivacy_api.actions.api_tokens import (
-    CannotDeleteCallerException,
-    InvalidExpirationDate,
-    InvalidUsesLeft,
     delete_api_token,
-    get_new_api_recovery_key,
-    use_mnemonic_recovery_token,
-    refresh_api_token,
     delete_new_device_auth_token,
+    get_new_api_recovery_key,
     get_new_device_auth_token,
+    refresh_api_token,
+    use_mnemonic_recovery_token,
     use_new_device_auth_token,
 )
-from selfprivacy_api.repositories.tokens.exceptions import (
-    TokenNotFound,
+from selfprivacy_api.exceptions.abstract_exception import AbstractException
+from selfprivacy_api.exceptions.tokens import (
     RecoveryKeyNotFound,
+    TokenNotFound,
 )
 from selfprivacy_api.graphql import IsAuthenticated
 from selfprivacy_api.graphql.mutations.mutation_interface import (
@@ -78,7 +76,7 @@ class UseNewDeviceKeyInput:
 @strawberry.type
 class ApiMutations:
     @strawberry.mutation(permission_classes=[IsAuthenticated])
-    def get_new_recovery_api_key(
+    async def get_new_recovery_api_key(
         self,
         info: Info,
         limits: Optional[RecoveryKeyLimitsInput] = None,
@@ -100,19 +98,20 @@ class ApiMutations:
             if limits is None:
                 limits = RecoveryKeyLimitsInput()
             try:
-                key = get_new_api_recovery_key(limits.expiration_date, limits.uses)
-
-            except InvalidExpirationDate as error:
+                key = await get_new_api_recovery_key(
+                    limits.expiration_date, limits.uses
+                )
+            except AbstractException as error:
                 return ApiKeyMutationReturn(
                     success=False,
                     message=error.get_error_message(locale=locale),
-                    code=400,
+                    code=error.code,
                     key=None,
                 )
-            except InvalidUsesLeft as error:
+            except Exception as error:
                 return ApiKeyMutationReturn(
                     success=False,
-                    message=error.get_error_message(locale=locale),
+                    message=str(error),
                     code=400,
                     key=None,
                 )
@@ -124,7 +123,7 @@ class ApiMutations:
             )
 
     @strawberry.mutation()
-    def use_recovery_api_key(
+    async def use_recovery_api_key(
         self, input: UseRecoveryKeyInput, info: Info
     ) -> DeviceApiTokenMutationReturn:
         """Use recovery key"""
@@ -136,24 +135,40 @@ class ApiMutations:
                 "device_name": input.deviceName,
             },
         ):
-            token = use_mnemonic_recovery_token(input.key, input.deviceName)
-            if token is not None:
+            try:
+                token = await use_mnemonic_recovery_token(input.key, input.deviceName)
+            except AbstractException as error:
                 return DeviceApiTokenMutationReturn(
-                    success=True,
-                    message=t.translate(text=_("Recovery key used"), locale=locale),
-                    code=200,
-                    token=token,
+                    success=False,
+                    message=error.get_error_message(locale=locale),
+                    code=error.code,
+                    token=None,
                 )
-            else:
+            except Exception as error:
+                return DeviceApiTokenMutationReturn(
+                    success=False,
+                    message=str(error),
+                    code=400,
+                    token=None,
+                )
+            if token is None:
                 return DeviceApiTokenMutationReturn(
                     success=False,
                     message=RecoveryKeyNotFound.get_error_message(locale=locale),
                     code=404,
                     token=None,
                 )
+            return DeviceApiTokenMutationReturn(
+                success=True,
+                message=t.translate(text=_("Recovery key used"), locale=locale),
+                code=200,
+                token=token,
+            )
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
-    def refresh_device_api_token(self, info: Info) -> DeviceApiTokenMutationReturn:
+    async def refresh_device_api_token(
+        self, info: Info
+    ) -> DeviceApiTokenMutationReturn:
         """Refresh device api token"""
         locale = get_locale(info=info)
 
@@ -164,31 +179,41 @@ class ApiMutations:
                 .replace("Bearer ", "")
             )
             if not token_string:
+                error = TokenNotFound()
                 return DeviceApiTokenMutationReturn(
                     success=False,
-                    message=TokenNotFound.get_error_message(locale=locale),
-                    code=404,
+                    message=error.get_error_message(locale=locale),
+                    code=error.code,
                     token=None,
                 )
 
             try:
-                new_token = refresh_api_token(token_string)
-                return DeviceApiTokenMutationReturn(
-                    success=True,
-                    message=t.translate(text=_("Token refreshed"), locale=locale),
-                    code=200,
-                    token=new_token,
-                )
-            except TokenNotFound as error:
+                new_token = await refresh_api_token(token_string)
+            except AbstractException as error:
                 return DeviceApiTokenMutationReturn(
                     success=False,
                     message=error.get_error_message(locale=locale),
-                    code=404,
+                    code=error.code,
                     token=None,
                 )
+            except Exception as error:
+                return DeviceApiTokenMutationReturn(
+                    success=False,
+                    message=str(error),
+                    code=400,
+                    token=None,
+                )
+            return DeviceApiTokenMutationReturn(
+                success=True,
+                message=t.translate(text=_("Token refreshed"), locale=locale),
+                code=200,
+                token=new_token,
+            )
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
-    def delete_device_api_token(self, device: str, info: Info) -> GenericMutationReturn:
+    async def delete_device_api_token(
+        self, device: str, info: Info
+    ) -> GenericMutationReturn:
         """Delete device api token"""
         locale = get_locale(info=info)
 
@@ -204,23 +229,17 @@ class ApiMutations:
                 .replace("Bearer ", "")
             )
             try:
-                delete_api_token(self_token, device)
-            except TokenNotFound as error:
+                await delete_api_token(self_token, device)
+            except AbstractException as error:
                 return GenericMutationReturn(
                     success=False,
                     message=error.get_error_message(locale=locale),
-                    code=404,
+                    code=error.code,
                 )
-            except CannotDeleteCallerException as error:
+            except Exception as error:
                 return GenericMutationReturn(
                     success=False,
-                    message=error.get_error_message(locale=locale),
-                    code=400,
-                )
-            except Exception as e:
-                return GenericMutationReturn(
-                    success=False,
-                    message=str(e),
+                    message=str(error),
                     code=500,
                 )
             return GenericMutationReturn(
@@ -230,12 +249,12 @@ class ApiMutations:
             )
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
-    def get_new_device_api_key(self, info: Info) -> ApiKeyMutationReturn:
+    async def get_new_device_api_key(self, info: Info) -> ApiKeyMutationReturn:
         """Generate device api key"""
         locale = get_locale(info=info)
 
         with tracer.start_as_current_span("get_new_device_api_key"):
-            key = get_new_device_auth_token()
+            key = await get_new_device_auth_token()
             return ApiKeyMutationReturn(
                 success=True,
                 message=t.translate(text=_("Device api key generated"), locale=locale),
@@ -244,12 +263,12 @@ class ApiMutations:
             )
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
-    def invalidate_new_device_api_key(self, info: Info) -> GenericMutationReturn:
+    async def invalidate_new_device_api_key(self, info: Info) -> GenericMutationReturn:
         """Invalidate new device api key"""
         locale = get_locale(info=info)
 
         with tracer.start_as_current_span("invalidate_new_device_api_key"):
-            delete_new_device_auth_token()
+            await delete_new_device_auth_token()
             return GenericMutationReturn(
                 success=True,
                 message=t.translate(text=_("New device key deleted"), locale=locale),
@@ -257,7 +276,7 @@ class ApiMutations:
             )
 
     @strawberry.mutation()
-    def authorize_with_new_device_api_key(
+    async def authorize_with_new_device_api_key(
         self, input: UseNewDeviceKeyInput, info: Info
     ) -> DeviceApiTokenMutationReturn:
         """Authorize with new device api key"""
@@ -269,7 +288,23 @@ class ApiMutations:
                 "device_name": input.deviceName,
             },
         ):
-            token = use_new_device_auth_token(input.key, input.deviceName)
+            try:
+                token = await use_new_device_auth_token(input.key, input.deviceName)
+            except AbstractException as error:
+                return DeviceApiTokenMutationReturn(
+                    success=False,
+                    message=error.get_error_message(locale=locale),
+                    code=error.code,
+                    token=None,
+                )
+            except Exception as error:
+                return DeviceApiTokenMutationReturn(
+                    success=False,
+                    message=str(error),
+                    code=400,
+                    token=None,
+                )
+
             if token is None:
                 return DeviceApiTokenMutationReturn(
                     success=False,

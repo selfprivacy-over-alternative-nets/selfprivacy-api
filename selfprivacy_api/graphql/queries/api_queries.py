@@ -1,18 +1,20 @@
 """API access status"""
 
 # pylint: disable=too-few-public-methods
+
 import datetime
 import typing
+
 import strawberry
 from opentelemetry import trace
-
 from strawberry.types import Info
+
 from selfprivacy_api.actions.api_tokens import (
-    get_api_tokens_with_caller_flag,
     get_api_recovery_token_status,
+    get_api_tokens_with_caller_flag,
 )
-from selfprivacy_api.graphql import IsAuthenticated
 from selfprivacy_api.dependencies import get_api_version as get_api_version_dependency
+from selfprivacy_api.graphql import IsAuthenticated
 
 tracer = trace.get_tracer(__name__)
 
@@ -46,7 +48,7 @@ class ApiRecoveryKeyStatus:
 @tracer.start_as_current_span("resolve_get_recovery_key_status")
 async def get_recovery_key_status() -> ApiRecoveryKeyStatus:
     """Get recovery key status, times are timezone-aware"""
-    status = get_api_recovery_token_status()
+    status = await get_api_recovery_token_status()
     if status is None or not status.exists:
         return ApiRecoveryKeyStatus(
             exists=False,
@@ -79,7 +81,7 @@ class Api:
                     creation_date=device.date,
                     is_caller=device.is_caller,
                 )
-                for device in get_api_tokens_with_caller_flag(
+                for device in await get_api_tokens_with_caller_flag(
                     info.context["request"]
                     .headers.get("Authorization", "")
                     .replace("Bearer ", "")

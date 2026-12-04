@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 """Various utility functions"""
+
+import copy
 import datetime
-from enum import Enum
-from typing import Callable, TypeVar
+import glob
 import json
 import os
 import subprocess
-import portalocker
-from typing import Optional
-import glob
 from contextlib import contextmanager
-
+from enum import Enum
 from traceback import format_tb as format_traceback
+from typing import Callable, Optional, TypeVar
+
+import portalocker
 
 from selfprivacy_api.utils.default_subdomains import (
     DEFAULT_SUBDOMAINS,
     RESERVED_SUBDOMAINS,
 )
-
 
 USERDATA_FILE = "/etc/nixos/userdata.json"
 SECRETS_FILE = "/etc/selfprivacy/secrets.json"
@@ -26,6 +26,36 @@ DKIM_DIR = "/var/dkim"
 ACCOUNT_PATH_PATTERN = (
     "/var/lib/acme/.lego/accounts/*/acme-v02.api.letsencrypt.org/*/account.json"
 )
+
+RESERVED_PREFIXES = ["systemd", "nixbld"]
+RESERVED_USERNAMES = [
+    "root",
+    "messagebus",
+    "postfix",
+    "polkituser",
+    "dovecot2",
+    "dovenull",
+    "nginx",
+    "postgres",
+    "prosody",
+    "opendkim",
+    "rspamd",
+    "sshd",
+    "selfprivacy-api",
+    "restic",
+    "redis",
+    "pleroma",
+    "ocserv",
+    "nextcloud",
+    "memcached",
+    "knot-resolver",
+    "gitea",
+    "bitwarden_rs",
+    "vaultwarden",
+    "acme",
+    "virtualMail",
+    "nobody",
+]
 
 
 class UserDataFiles(Enum):
@@ -41,17 +71,50 @@ def get_domain():
         return user_data["domain"]
 
 
+# {path: ((st_mtime_ns, st_size, st_ino), parsed_data)}
+_json_file_cache: dict[str, tuple[tuple[int, int, int], dict]] = {}
+
+
+def _file_stat_key(st: os.stat_result) -> tuple[int, int, int]:
+    return (st.st_mtime_ns, st.st_size, st.st_ino)
+
+
+def _invalidate_json_cache(path: str) -> None:
+    _json_file_cache.pop(path, None)
+
+
+def _read_json_cached(path: str) -> dict:
+    entry = _json_file_cache.get(path)
+    if entry is not None:
+        try:
+            if _file_stat_key(os.stat(path)) == entry[0]:
+                return copy.deepcopy(entry[1])
+        except FileNotFoundError:
+            _invalidate_json_cache(path)
+    with open(path, "r", encoding="utf-8") as file:
+        portalocker.lock(file, portalocker.LOCK_SH)
+        try:
+            stat_key = _file_stat_key(os.fstat(file.fileno()))
+            data = json.load(file)
+        finally:
+            portalocker.unlock(file)
+    _json_file_cache[path] = (stat_key, data)
+    return copy.deepcopy(data)
+
+
 class WriteUserData(object):
     """Write userdata.json with lock"""
 
     def __init__(self, file_type=UserDataFiles.USERDATA):
         if file_type == UserDataFiles.USERDATA:
+            self.path = USERDATA_FILE
             self.userdata_file = open(USERDATA_FILE, "r+", encoding="utf-8")
         elif file_type == UserDataFiles.SECRETS:
             # Make sure file exists
             if not os.path.exists(SECRETS_FILE):
                 with open(SECRETS_FILE, "w", encoding="utf-8") as secrets_file:
                     secrets_file.write("{}")
+            self.path = SECRETS_FILE
             self.userdata_file = open(SECRETS_FILE, "r+", encoding="utf-8")
         else:
             raise ValueError("Unknown file type")
@@ -68,6 +131,7 @@ class WriteUserData(object):
             self.userdata_file.truncate()
         portalocker.unlock(self.userdata_file)
         self.userdata_file.close()
+        _invalidate_json_cache(self.path)
 
 
 class ReadUserData(object):
@@ -75,23 +139,22 @@ class ReadUserData(object):
 
     def __init__(self, file_type=UserDataFiles.USERDATA):
         if file_type == UserDataFiles.USERDATA:
-            self.userdata_file = open(USERDATA_FILE, "r", encoding="utf-8")
+            self.path = USERDATA_FILE
         elif file_type == UserDataFiles.SECRETS:
             if not os.path.exists(SECRETS_FILE):
                 with open(SECRETS_FILE, "w", encoding="utf-8") as secrets_file:
                     secrets_file.write("{}")
-            self.userdata_file = open(SECRETS_FILE, "r", encoding="utf-8")
+            self.path = SECRETS_FILE
         else:
             raise ValueError("Unknown file type")
-        portalocker.lock(self.userdata_file, portalocker.LOCK_SH)
-        self.data = json.load(self.userdata_file)
+        self.data = _read_json_cached(self.path)
 
     def __enter__(self) -> dict:
         return self.data
 
     def __exit__(self, *args):
-        portalocker.unlock(self.userdata_file)
-        self.userdata_file.close()
+        """No-op because we read via cache"""
+        pass
 
 
 def ensure_ssh_and_users_fields_exist(data):
@@ -109,44 +172,13 @@ def ensure_ssh_and_users_fields_exist(data):
         data["users"] = []
 
 
-def is_username_forbidden(username):
-    forbidden_prefixes = ["systemd", "nixbld"]
-
-    forbidden_usernames = [
-        "root",
-        "messagebus",
-        "postfix",
-        "polkituser",
-        "dovecot2",
-        "dovenull",
-        "nginx",
-        "postgres",
-        "prosody",
-        "opendkim",
-        "rspamd",
-        "sshd",
-        "selfprivacy-api",
-        "restic",
-        "redis",
-        "pleroma",
-        "ocserv",
-        "nextcloud",
-        "memcached",
-        "knot-resolver",
-        "gitea",
-        "bitwarden_rs",
-        "vaultwarden",
-        "acme",
-        "virtualMail",
-        "nobody",
-    ]
-
-    for prefix in forbidden_prefixes:
+def is_username_or_prefix_reserved(username) -> str | bool:
+    for prefix in RESERVED_PREFIXES:
         if username.startswith(prefix):
-            return True
+            return prefix
 
-    for forbidden_username in forbidden_usernames:
-        if username == forbidden_username:
+    for reserved_username in RESERVED_USERNAMES:
+        if username == reserved_username:
             return True
 
     return False

@@ -15,7 +15,7 @@ from tests.test_graphql.common import (
 from selfprivacy_api.jobs.nix_collect_garbage import (
     get_dead_packages,
     parse_line,
-    ShellException,
+    FailedToFindResult,
 )
 
 OUTPUT_PRINT_DEAD = """
@@ -67,7 +67,9 @@ def test_parse_line():
     )
 
     output = parse_line(job, txt)
-    assert output.result == "425.51 MiB have been cleared"
+    assert output.result == "%(size_in_megabytes)s have been cleared"
+    assert output.result_args is not None
+    assert output.result_args.get("size_in_megabytes") == "425.51 MiB"
     assert output.status == JobStatus.FINISHED
     assert output.error is None
 
@@ -80,7 +82,7 @@ def test_parse_line_with_blank_line():
         description="description",
     )
 
-    with pytest.raises(ShellException):
+    with pytest.raises(FailedToFindResult):
         parse_line(job, txt)
 
 

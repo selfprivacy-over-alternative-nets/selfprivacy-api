@@ -1,7 +1,7 @@
 {
   description = "SelfPrivacy API flake";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
   outputs =
     { self, nixpkgs, ... }:
@@ -12,6 +12,25 @@
       ];
 
       vmtest-src-dir = "/root/source";
+
+      apiVersion = builtins.head (
+        builtins.match ''.*version="([^"]+)".*'' (builtins.readFile ./setup.py)
+      );
+
+      # sanic-25.x test_keep_alive_client_timeout fails (assert 2 == 1) inside
+      # the Nix sandbox due to timing sensitivity. Tests run via doInstallCheck
+      # (not doCheck). Skip the entire file to unblock the build chain.
+      mkPkgs = system: import nixpkgs {
+        inherit system;
+        overlays = [(final: prev: {
+          python312Packages = prev.python312Packages.overrideScope (_: pprev: {
+            sanic = pprev.sanic.overrideAttrs (old: {
+              disabledTestPaths = old.disabledTestPaths
+                ++ [ "test_keep_alive_timeout.py" ];
+            });
+          });
+        })];
+      };
 
       mkPythonEnv =
         system:
@@ -68,61 +87,67 @@
       packages = nixpkgs.lib.genAttrs systems (
         system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
+          pkgs = mkPkgs system;
         in
         {
+          source = pkgs.callPackage ./source.nix { src = self; };
           default = pkgs.callPackage ./default.nix {
             pythonPackages = pkgs.python312Packages;
+            src = self.packages.${system}.source;
             rev = self.shortRev or self.dirtyShortRev or "dirty";
           };
-          pytest-vm = let
-            check = self.checks.${system}.default.extend {
-              modules = [
-                ({config, lib, ...}: {
-                  nodes.machine = {
-                    virtualisation.sharedDirectories.src = {
-                      source = "$API_SOURCES";
-                      target = vmtest-src-dir;
+          pam-email-selfprivacy = pkgs.callPackage ./extra/pam_email_selfprivacy { };
+          pytest-vm =
+            let
+              check = self.checks.${system}.default.extend {
+                modules = [
+                  ({ config, lib, ... }: {
+                    nodes.machine = {
+                      virtualisation.sharedDirectories.src = {
+                        source = "$API_SOURCES";
+                        target = vmtest-src-dir;
+                      };
+                      virtualisation.fileSystems.${vmtest-src-dir} = lib.mkForce {
+                        neededForBoot = true;
+                        device = "src";
+                        fsType = "9p";
+                        options = [
+                          "trans=virtio"
+                          "version=9p2000.L"
+                          "msize=${toString config.nodes.machine.virtualisation.msize}"
+                          "x-systemd.requires=modprobe@9pnet_virtio.service"
+                        ];
+                      };
                     };
-                    virtualisation.fileSystems.${vmtest-src-dir} = lib.mkForce {
-                      neededForBoot = true;
-                      device = "src";
-                      fsType = "9p";
-                      options = [
-                        "trans=virtio"
-                        "version=9p2000.L"
-                        "msize=${toString config.nodes.machine.virtualisation.msize}"
-                        "x-systemd.requires=modprobe@9pnet_virtio.service"
-                      ];
-                    };
-                  };
-                })
-              ];
-            };
-          in pkgs.writeShellScriptBin "pytest-vm" ''
-            set -o errexit
-            set -o nounset
-            set -o xtrace
+                  })
+                ];
+              };
+            in
+            pkgs.writeShellScriptBin "pytest-vm" ''
+              set -o errexit
+              set -o nounset
+              set -o xtrace
 
-            # see https://github.com/NixOS/nixpkgs/blob/66a9817cec77098cfdcbb9ad82dbb92651987a84/nixos/lib/test-driver/test_driver/machine.py#L359
-            export TMPDIR=''${TMPDIR:=/tmp}/nixos-vm-tmp-dir
-            export API_SOURCES=$PWD
+              shopt -s nullglob
+              for po in selfprivacy_api/locale/*/LC_MESSAGES/messages.po; do
+                ${pkgs.gettext}/bin/msgfmt -o "''${po%.po}.mo" "$po"
+              done
 
-            SCRIPT=$(cat <<EOF
-            start_all()
-            machine.succeed("cd ${vmtest-src-dir} && coverage run -m pytest $@ >&2")
-            machine.succeed("cd ${vmtest-src-dir} && coverage report >&2")
-            EOF
-            )
+              # see https://github.com/NixOS/nixpkgs/blob/66a9817cec77098cfdcbb9ad82dbb92651987a84/nixos/lib/test-driver/test_driver/machine.py#L359
+              export TMPDIR=''${TMPDIR:=/tmp}/nixos-vm-tmp-dir
+              export API_SOURCES=$PWD
 
-            if [ -f "/etc/arch-release" ]; then
-                ${
-                  check.driverInteractive
-                }/bin/nixos-test-driver --no-interactive <(printf "%s" "$SCRIPT")
-            else
-                ${check.driver}/bin/nixos-test-driver -- <(printf "%s" "$SCRIPT")
-            fi
-        '';
+              if [ $# -gt 0 ]; then
+                printf -v PYTEST_VM_ARGS ' %q' "$@"
+                export PYTEST_VM_ARGS
+              fi
+
+              if [ -f "/etc/arch-release" ]; then
+                ${check.driverInteractive}/bin/nixos-test-driver --no-interactive
+              else
+                ${check.driver}/bin/nixos-test-driver
+              fi
+            '';
           dependencies-json = pkgs.writeTextFile {
             name = "dependencies-versions.json";
             text =
@@ -140,22 +165,88 @@
                 dependencies = packageInfo;
               };
           };
+          gettext-extract = pkgs.writeShellApplication {
+            name = "gettext-extract";
+            runtimeInputs = with pkgs; [
+              gettext
+              findutils
+              coreutils
+              gnused
+            ];
+            text = ''
+              POT_FILE="selfprivacy_api/locale/messages.pot"
+
+              if [[ ! -d selfprivacy_api ]]; then
+                echo "gettext-extract: run this from the repo root" >&2
+                exit 1
+              fi
+
+              files_list="$(mktemp)"
+              trap 'rm -f "$files_list"' EXIT
+
+              find selfprivacy_api -type f -name '*.py' | LC_ALL=C sort > "$files_list"
+
+              xgettext \
+                --from-code=UTF-8 \
+                --language=Python \
+                -k_ \
+                -kngettext:1,2 \
+                --package-name="SelfPrivacy API" \
+                --package-version="${apiVersion}" \
+                --copyright-holder="SelfPrivacy" \
+                --msgid-bugs-address="https://git.selfprivacy.org/SelfPrivacy/selfprivacy-rest-api/issues" \
+                --foreign-user \
+                --sort-by-file \
+                --no-wrap \
+                --files-from="$files_list" \
+                -o "$POT_FILE"
+
+              # Normalize POT-Creation-Date so re-runs are byte-identical
+              # (load-bearing for the diff-based CI check).
+              sed -i -e 's|^"POT-Creation-Date:[^"]*|"POT-Creation-Date: 1970-01-01 00:00+0000\\n|' "$POT_FILE"
+
+              shopt -s nullglob
+              for po in selfprivacy_api/locale/*/LC_MESSAGES/messages.po; do
+                msgmerge --update --backup=none --no-wrap "$po" "$POT_FILE"
+                msgfmt -c --check-format -o /dev/null "$po"
+              done
+            '';
+          };
         }
       );
+
+      apps = nixpkgs.lib.genAttrs systems (system: {
+        gettext-extract = {
+          type = "app";
+          program = "${self.packages.${system}.gettext-extract}/bin/gettext-extract";
+        };
+      });
       devShells = nixpkgs.lib.genAttrs systems (
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
         in
         {
-          default = pkgs.mkShellNoCC {
+          default = pkgs.mkShell {
             name = "SP API dev shell";
+            LLVM_COV = "${pkgs.llvmPackages.llvm}/bin/llvm-cov";
+            LLVM_PROFDATA = "${pkgs.llvmPackages.llvm}/bin/llvm-profdata";
             packages = with pkgs; [
+              rustc
+              rustfmt
+              cargo
+              clippy
+              cargo-llvm-cov
+              llvmPackages.llvm
+              pam
+              gettext # msginit, msgfmt
               nixpkgs-fmt
               rclone
               valkey
               restic
               bandit
+              nixfmt
+              tailwindcss_4
               self.packages.${system}.pytest-vm
               # FIXME consider loading this explicitly only after ArchLinux issue is solved
               self.checks.${system}.default.driverInteractive
@@ -198,6 +289,19 @@
               export TEST_MODE="true"
             '';
           };
+          ci-rust = pkgs.mkShell {
+            name = "SP API Rust CI shell";
+            LLVM_COV = "${pkgs.llvmPackages.llvm}/bin/llvm-cov";
+            LLVM_PROFDATA = "${pkgs.llvmPackages.llvm}/bin/llvm-profdata";
+            packages = with pkgs; [
+              rustc
+              cargo
+              clippy
+              cargo-llvm-cov
+              llvmPackages.llvm
+              pam
+            ];
+          };
           ci-sonar = pkgs.mkShellNoCC {
             name = "SP API sonar shell";
             packages = with pkgs; [
@@ -210,13 +314,55 @@
       checks = nixpkgs.lib.genAttrs systems (
         system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
+          pkgs = mkPkgs system;
         in
         {
-          fmt-check = pkgs.runCommandLocal "sp-api-fmt-check"
-            {
-              nativeBuildInputs = [ pkgs.black ];
-            } "black --check ${self.outPath} > $out";
+          fmt-check = pkgs.runCommandLocal "sp-api-fmt-check" {
+            nativeBuildInputs = [ pkgs.black ];
+          } "black --check ${self.outPath} > $out";
+          i18n-integrity =
+            pkgs.runCommand "sp-api-i18n-integrity"
+              {
+                nativeBuildInputs = [
+                  self.packages.${system}.gettext-extract
+                  pkgs.diffutils
+                  pkgs.coreutils
+                ];
+              }
+              ''
+                set -euo pipefail
+
+                src=${self}
+                cp -r "$src" work
+                chmod -R +w work
+                cd work
+                gettext-extract
+
+                fail=0
+
+                if ! diff -u "$src/selfprivacy_api/locale/messages.pot" selfprivacy_api/locale/messages.pot; then
+                  fail=1
+                fi
+
+                shopt -s nullglob
+                for po in "$src"/selfprivacy_api/locale/*/LC_MESSAGES/messages.po; do
+                  rel="''${po#$src/}"
+                  if ! diff -u "$po" "$rel"; then
+                    fail=1
+                  fi
+                done
+
+                if [ $fail -ne 0 ]; then
+                  echo "" >&2
+                  echo "ERROR: i18n files are stale." >&2
+                  echo "Run 'nix run .#gettext-extract' and commit the result." >&2
+                  exit 1
+                fi
+
+                touch $out
+              '';
+          pam-email-selfprivacy-vm-integration =
+            self.packages.${system}.pam-email-selfprivacy.tests.vm-integration;
           default = pkgs.testers.runNixOSTest {
             name = "default";
             nodes.machine =
@@ -241,9 +387,16 @@
                 };
                 virtualisation.fileSystems.${vmtest-src-dir} = {
                   neededForBoot = true;
-                  device = self.outPath;
+                  fsType = "auto";
+                  device = "${self.packages.${system}.source}";
                   options = [
                     "bind"
+                  ];
+                };
+                nix.settings = {
+                  experimental-features = [
+                    "nix-command"
+                    "flakes"
                   ];
                 };
                 boot.consoleLogLevel = lib.mkForce 3;
@@ -260,12 +413,16 @@
                   # TODO: these can be passed via wrapper script around app
                   rclone
                   restic
+                  nixfmt
                 ];
                 environment.variables.TEST_MODE = "true";
               };
             testScript = ''
+              import os
+
               start_all()
-              machine.succeed("cd ${vmtest-src-dir} && coverage run --data-file=/tmp/.coverage -m pytest -p no:cacheprovider -v >&2")
+              pytest_args = os.environ.get("PYTEST_VM_ARGS", "-p no:cacheprovider -v")
+              machine.succeed("cd ${vmtest-src-dir} && coverage run --data-file=/tmp/.coverage -m pytest " + pytest_args + " >&2")
               machine.succeed("cd ${vmtest-src-dir} && coverage xml --rcfile=${vmtest-src-dir}/.coveragerc --data-file=/tmp/.coverage -o /tmp/coverage.xml >&2")
               machine.copy_from_vm("/tmp/coverage.xml", "coverage.xml")
               machine.succeed("cd ${vmtest-src-dir} && coverage report --data-file=/tmp/.coverage >&2")

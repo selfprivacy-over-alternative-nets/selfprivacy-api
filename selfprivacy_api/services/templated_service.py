@@ -1,5 +1,6 @@
 """A Service implementation that loads all needed data from a JSON file"""
 
+import aiofiles
 import base64
 import logging
 import json
@@ -18,7 +19,10 @@ from selfprivacy_api.models.services import (
     ServiceStatus,
     SupportLevel,
 )
-from selfprivacy_api.services.flake_service_manager import FlakeServiceManager
+from selfprivacy_api.services.flake_service_manager import (
+    FlakeServiceManager,
+    get_sp_module_url,
+)
 from selfprivacy_api.services.generic_size_counter import get_storage_usage
 from selfprivacy_api.services.owned_path import OwnedPath
 from selfprivacy_api.services.service import Service
@@ -38,16 +42,7 @@ from selfprivacy_api.utils.systemd import (
     restart_unit,
     listen_for_unit_state_changes,
 )
-
-# Tor subpath URL mapping (service_id -> nginx path)
-_TOR_SERVICE_PATHS = {
-    "nextcloud": "/nextcloud/",
-    "gitea": "/git/",
-    "jitsi-meet": "/jitsi/",
-    "matrix": "/_matrix/",
-    "monitoring": "/prometheus/",
-    "selfprivacy-api": "/api/",
-}
+from selfprivacy_api.services.onion_routing import TOR_SERVICE_PATHS
 
 SP_MODULES_DEFINITIONS_PATH = "/etc/sp-modules"
 SP_SUGGESTED_MODULES_PATH = "/etc/suggested-sp-modules"
@@ -203,7 +198,7 @@ class TemplatedService(Service):
             return None
         domain = get_domain()
         if domain and domain.endswith(".onion"):
-            path = _TOR_SERVICE_PATHS.get(self.get_id())
+            path = TOR_SERVICE_PATHS.get(self.get_id())
             if path:
                 return f"https://{domain}{path}"
         subdomain = self.get_subdomain()
@@ -238,9 +233,9 @@ class TemplatedService(Service):
         with ReadUserData() as user_data:
             return user_data.get("modules", {}).get(name, {}).get("enable", False)
 
-    def is_installed(self) -> bool:
+    async def is_installed(self) -> bool:
         name = self.get_id()
-        with FlakeServiceManager() as service_manager:
+        async with FlakeServiceManager() as service_manager:
             return name in service_manager.services
 
     def get_license(self) -> List[License]:
@@ -287,21 +282,21 @@ class TemplatedService(Service):
                 user_data["modules"][name] = {}
             user_data["modules"][name]["enable"] = enable
 
-    def enable(self):
+    async def enable(self):
         """Enable the service. Usually this means enabling systemd unit."""
         name = self.get_id()
-        if not self.is_installed():
+        if not await self.is_installed():
             # First, double-check that it is a suggested module
             if exists(SP_SUGGESTED_MODULES_PATH):
-                with open(SP_SUGGESTED_MODULES_PATH) as file:
-                    suggested_modules = json.load(file)
+                async with aiofiles.open(SP_SUGGESTED_MODULES_PATH) as file:
+                    suggested_modules = json.loads(await file.read())
                 if name not in suggested_modules:
                     raise ValueError("Service is not a suggested module")
             else:
                 raise FileNotFoundError("Suggested modules file not found")
-            with FlakeServiceManager() as service_manager:
-                service_manager.services[name] = (
-                    f"git+https://git.selfprivacy.org/SelfPrivacy/selfprivacy-nixos-config.git?ref=flakes&dir=sp-modules/{name}"
+            async with FlakeServiceManager() as service_manager:
+                service_manager.services[name] = get_sp_module_url(
+                    service_manager.nixos_config, name
                 )
         if "location" in self.options:
             with WriteUserData() as user_data:
@@ -316,7 +311,7 @@ class TemplatedService(Service):
 
         self._set_enable(True)
 
-    def disable(self):
+    async def disable(self):
         """Disable the service. Usually this means disabling systemd unit."""
         self._set_enable(False)
 
@@ -516,9 +511,6 @@ class TemplatedService(Service):
             backup_file = join(db_dumps_folder, f"{db_name}.dump")
             if exists(backup_file):
                 remove(backup_file)
-            unpacked_file = backup_file.replace(".gz", "")
-            if exists(unpacked_file):
-                remove(unpacked_file)
 
     def post_backup(self, job: Job):
         if self.get_postgresql_databases():

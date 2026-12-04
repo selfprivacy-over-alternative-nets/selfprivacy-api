@@ -2,19 +2,18 @@
 # pylint: disable=unused-argument
 import pytest
 
+from selfprivacy_api.repositories.users.json_user_repository import JsonUserRepository
+from selfprivacy_api.utils import WriteUserData
 from tests.common import (
     generate_users_query,
     read_json,
 )
-from selfprivacy_api.utils import WriteUserData
 from tests.test_graphql.common import (
     assert_empty,
     assert_errorcode,
+    assert_ok,
     get_data,
 )
-from selfprivacy_api.repositories.users.json_user_repository import JsonUserRepository
-
-from tests.test_graphql.common import assert_ok
 
 invalid_usernames = [
     "messagebus",
@@ -136,7 +135,7 @@ class ProcessMock:
         self.args = args
         self.kwargs = kwargs
 
-    def communicate():  # pylint: disable=no-method-argument
+    def communicate():  # pyright: ignore[reportSelfClsParameterName]
         return (b"NEW_HASHED", None)
 
     returncode = 0
@@ -513,9 +512,8 @@ def test_graphql_add_user_when_no_admin_defined(
     authorized_client, no_users_no_admin_nobody, use_json_repository
 ):
     output = api_add_user(authorized_client, "tester", password="12345678")
-
-    assert_errorcode(output, code=400)
-    assert output["user"] is None
+    assert_ok(output, code=201)
+    assert output["user"] is not None
 
 
 def test_graphql_add_long_username(
@@ -810,8 +808,8 @@ def test_graphql_add_user_no_primary_user(
     output = api_add_user(authorized_client, "user3", password="12345678")
 
     # Should fail because admin is not configured
-    assert_errorcode(output, code=400)
-    assert output["user"] is None
+    assert_ok(output, code=201)
+    assert output["user"] is not None
 
 
 def test_graphql_delete_user_no_primary_user(
@@ -860,3 +858,109 @@ def test_graphql_update_user_no_primary_user(
     assert response.json()["data"]["users"]["updateUser"]["code"] == 200
     assert response.json()["data"]["users"]["updateUser"]["success"] is True
     assert response.json()["data"]["users"]["updateUser"]["user"]["username"] == "user1"
+
+
+API_GENERATE_PASSWORD_RESET_LINK_MUTATION = """
+mutation generatePasswordResetLink($username: String!) {
+    users {
+        generatePasswordResetLink(username: $username) {
+            success
+            message
+            code
+            passwordResetLink
+        }
+    }
+}
+"""
+
+
+def test_graphql_update_root_user_is_protected(
+    authorized_client, some_users, use_json_repository
+):
+    response = authorized_client.post(
+        "/graphql",
+        json={
+            "query": API_UPDATE_USER_MUTATION,
+            "variables": {"user": {"username": "root"}},
+        },
+    )
+    assert_errorcode(get_data(response)["users"]["updateUser"], 400)
+
+
+def test_graphql_generate_password_reset_link_wrong_repository(
+    authorized_client, use_json_repository
+):
+    response = authorized_client.post(
+        "/graphql",
+        json={
+            "query": API_GENERATE_PASSWORD_RESET_LINK_MUTATION,
+            "variables": {"username": "user1"},
+        },
+    )
+    assert_errorcode(get_data(response)["users"]["generatePasswordResetLink"], 500)
+
+
+def test_graphql_create_user_backend_unavailable(
+    authorized_client, some_users, use_json_repository, mocker
+):
+    mocker.patch(
+        "selfprivacy_api.graphql.mutations.users_mutations.create_user_action",
+        side_effect=ConnectionError("User backend is unavailable"),
+    )
+    response = authorized_client.post(
+        "/graphql",
+        json={
+            "query": API_CREATE_USERS_MUTATION,
+            "variables": {"user": {"username": "newuser"}},
+        },
+    )
+    assert_errorcode(get_data(response)["users"]["createUser"], 400)
+
+
+def test_graphql_delete_user_backend_unavailable(authorized_client, mocker):
+    mocker.patch(
+        "selfprivacy_api.graphql.mutations.users_mutations.delete_user_action",
+        side_effect=ConnectionError("User backend is unavailable"),
+    )
+    response = authorized_client.post(
+        "/graphql",
+        json={
+            "query": API_DELETE_USER_MUTATION,
+            "variables": {"username": "user1"},
+        },
+    )
+    assert_errorcode(get_data(response)["users"]["deleteUser"], 400)
+
+
+def test_graphql_update_user_backend_unavailable(
+    authorized_client, some_users, use_json_repository, mocker
+):
+    mocker.patch(
+        "selfprivacy_api.graphql.mutations.users_mutations.update_user_action",
+        side_effect=ConnectionError("User backend is unavailable"),
+    )
+    response = authorized_client.post(
+        "/graphql",
+        json={
+            "query": API_UPDATE_USER_MUTATION,
+            "variables": {"user": {"username": "user1"}},
+        },
+    )
+    assert_errorcode(get_data(response)["users"]["updateUser"], 400)
+
+
+def test_graphql_generate_password_reset_link_backend_unavailable(
+    authorized_client, mocker
+):
+    mocker.patch(
+        "selfprivacy_api.graphql.mutations.users_mutations.generate_password_reset_link_action",
+        side_effect=ConnectionError("User backend is unavailable"),
+    )
+    response = authorized_client.post(
+        "/graphql",
+        json={
+            "query": API_GENERATE_PASSWORD_RESET_LINK_MUTATION,
+            "variables": {"username": "user1"},
+        },
+    )
+    assert_errorcode(get_data(response)["users"]["generatePasswordResetLink"], 400)

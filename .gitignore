@@ -61,8 +61,13 @@ coverage.xml
 cover/
 
 # Translations
+# .mo is produced by the derivation build.
+# .pot is committed as the Weblate source of truth.
 *.mo
-*.pot
+
+# Tailwind output
+# styles.css is produced by the derivation build.
+selfprivacy_api/userpanel/static/styles.css
 
 # Django stuff:
 *.log

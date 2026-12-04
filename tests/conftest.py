@@ -3,30 +3,31 @@
 # pylint: disable=redefined-outer-name
 # pylint: disable=unused-argument
 import asyncio
+import datetime
+import json
 import os
+import subprocess
+from os import listdir, makedirs, path
+from shutil import copyfile
+from typing import AsyncGenerator, List
+
+import httpx
 import pytest
 import pytest_asyncio
-import datetime
-import subprocess
-
-from os import path
-from os import makedirs
-from typing import AsyncGenerator
+from pathlib import Path
 from fastapi.testclient import TestClient
-from shutil import copyfile
-
-from selfprivacy_api.models.tokens.token import Token
-
-from selfprivacy_api.utils.huey import huey
-from selfprivacy_api.utils.observable import Observable
 
 import selfprivacy_api.services as services
-from selfprivacy_api.services import Service, ServiceStatus, ServiceManager
-from selfprivacy_api.services.test_service import DummyService
-
+import selfprivacy_api.services.suggested as suggested_services
+from selfprivacy_api.models.tokens.token import Token
 from selfprivacy_api.repositories.tokens.redis_tokens_repository import (
     RedisTokensRepository,
 )
+from selfprivacy_api.services import Service, ServiceManager, ServiceStatus
+from selfprivacy_api.services.test_service import DummyService
+from selfprivacy_api.utils.huey import huey
+from selfprivacy_api.utils.observable import Observable
+from selfprivacy_api.utils.redis_pool import RedisPool
 
 API_REBUILD_SYSTEM_UNIT = "sp-nixos-rebuild.service"
 API_UPGRADE_SYSTEM_UNIT = "sp-nixos-upgrade.service"
@@ -69,27 +70,39 @@ def pytest_generate_tests(metafunc):
     os.environ["TEST_MODE"] = "true"
 
 
+@pytest.fixture(autouse=True)
+def isolated_redis_pool_singleton():
+    """Each test builds its own RedisPool so singleton state (pools,
+    per-loop caches, patched connection config) never leaks across tests."""
+    RedisPool.reset()
+    yield
+    RedisPool.reset()
+
+
 def global_data_dir():
     return path.join(path.dirname(__file__), "data")
 
 
-@pytest.fixture
-def empty_redis_repo():
+@pytest_asyncio.fixture
+async def empty_redis_repo():
     repo = RedisTokensRepository()
-    repo.reset()
-    assert repo.get_tokens() == []
+    await repo.reset()
+    assert await repo.get_tokens() == []
     return repo
 
 
 @pytest.fixture
 def redis_repo_with_tokens():
-    repo = RedisTokensRepository()
-    repo.reset()
-    for token in TOKENS:
-        repo._store_token(token)
-    assert sorted(repo.get_tokens(), key=lambda x: x.token) == sorted(
-        TOKENS, key=lambda x: x.token
-    )
+    async def _seed():
+        repo = RedisTokensRepository()
+        await repo.reset()
+        for token in TOKENS:
+            await repo._store_token(token)
+        assert sorted(await repo.get_tokens(), key=lambda x: x.token) == sorted(
+            TOKENS, key=lambda x: x.token
+        )
+
+    asyncio.run(_seed())
 
 
 def clone_global_file(filename, tmpdir) -> str:
@@ -98,6 +111,20 @@ def clone_global_file(filename, tmpdir) -> str:
 
     copyfile(source_path, clone_path)
     return clone_path
+
+
+@pytest.fixture
+def no_services_flake_mock(mocker, tmp_path):
+    source_path = (
+        Path(__file__).parent / "test_flake_services_manager" / "no_services.nix"
+    )
+    flake_config_path = tmp_path / "no_services.nix"
+    copyfile(source_path, flake_config_path)
+    mocker.patch(
+        "selfprivacy_api.services.flake_service_manager.FLAKE_CONFIG_PATH",
+        new=str(flake_config_path),
+    )
+    return str(flake_config_path)
 
 
 @pytest.fixture
@@ -111,6 +138,59 @@ def generic_userdata(mocker, tmpdir):
     mock = mocker.patch("selfprivacy_api.services.SECRETS_FILE", new=secrets_path)
 
     return mock
+
+
+def read_module_definition(module_name: str) -> str:
+    """Read a real sp-module definition JSON from the test data directory."""
+    definition_path = path.join(global_data_dir(), "sp-modules", module_name)
+    with open(f"{definition_path}.json", encoding="utf-8") as file:
+        return file.read()
+
+
+def install_module_definition(modules_dir: str, service_id: str, text: str) -> str:
+    """Write a service definition into a directory standing in for /etc/sp-modules."""
+    makedirs(modules_dir, exist_ok=True)
+    definition_path = path.join(modules_dir, service_id)
+    with open(definition_path, "w", encoding="utf-8") as file:
+        file.write(text)
+    return definition_path
+
+
+def install_real_module_definition(modules_dir: str, service_id: str) -> str:
+    return install_module_definition(
+        modules_dir, service_id, read_module_definition(service_id)
+    )
+
+
+@pytest.fixture
+def sp_modules_dir(mocker, tmp_path) -> str:
+    """
+    Point SP_MODULES_DEFINITIONS_PATH (at both of its import sites) to a
+    tmpdir stand-in for /etc/sp-modules. The directory itself is NOT created,
+    so tests can also exercise the "no modules installed" case.
+    """
+    modules_dir = str(tmp_path / "sp-modules")
+    mocker.patch(
+        "selfprivacy_api.services.SP_MODULES_DEFINITIONS_PATH", new=modules_dir
+    )
+    mocker.patch(
+        "selfprivacy_api.services.suggested.SP_MODULES_DEFINITIONS_PATH",
+        new=modules_dir,
+    )
+    return modules_dir
+
+
+@pytest.fixture(autouse=True)
+def clear_templated_service_caches():
+    """
+    Reset the module-level parsed-definition caches around every test.
+    Both caches are process globals, so without this they leak between tests.
+    """
+    services._templated_service_cache.clear()
+    suggested_services._suggested_service_cache.clear()
+    yield
+    services._templated_service_cache.clear()
+    suggested_services._suggested_service_cache.clear()
 
 
 @pytest.fixture
@@ -156,9 +236,6 @@ def volume_folders(tmpdir, mocker):
 
 TESTFILE_NAME = "testfile.txt"
 TESTFILE2_NAME = "testfile2.txt"
-
-from typing import List
-from os import listdir
 
 
 def testfile_paths(service_dirs: List[str]) -> List[str]:
@@ -270,7 +347,7 @@ async def dummy_service(
     assert huey.immediate is True
 
     assert (await ServiceManager.get_service_by_id(service.get_id())) is not None
-    service.enable()
+    await service.enable()
 
     yield service
 
@@ -342,3 +419,92 @@ def catch_nixos_rebuild_calls(mocker, fp):
 def assert_rebuild_was_made(fp):
     # TODO(nhnn): Actually wire it up with mock_system_rebuild_flow
     pass
+
+
+@pytest.fixture(autouse=True)
+def isolated_kanidm_client_singleton():
+    """kanidm_client() caches an httpx.AsyncClient whose connections bind to
+    the event loop of first use; reset it so tests (each running a fresh
+    loop) never share a client, and so the kanidm_api transport patch is
+    picked up on construction."""
+    from selfprivacy_api.repositories.users import kanidm_user_repository
+
+    kanidm_user_repository._kanidm_client = None
+    yield
+    kanidm_user_repository._kanidm_client = None
+
+
+class HttpxApiRecorder:
+    """
+    Scripted handler for httpx.MockTransport that records every outgoing
+    request so tests can assert exact methods/URLs/headers/bodies.
+    """
+
+    def __init__(self):
+        self.requests: list[httpx.Request] = []
+        self.plan: list = []
+
+    def respond(self, status_code: int = 200, data=None) -> None:
+        """Enqueue a JSON response (data may be any JSON-serializable value)."""
+        self.plan.append(
+            httpx.Response(
+                status_code,
+                content=json.dumps(data).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+        )
+
+    def respond_raw(self, response) -> None:
+        """Enqueue an arbitrary httpx.Response."""
+        self.plan.append(response)
+
+    def fail(self, exception: Exception) -> None:
+        """Enqueue an exception to be raised by the transport."""
+        self.plan.append(exception)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        assert self.plan, f"Unexpected request, no scripted response left: {request}"
+        item = self.plan.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+@pytest.fixture
+def kanidm_api(mocker):
+    """
+    Reroute httpx.AsyncClient, as looked up by the kanidm user repository
+    module, through an httpx.MockTransport backed by a recording handler.
+    """
+    recorder = HttpxApiRecorder()
+    transport = httpx.MockTransport(recorder)
+    real_async_client = httpx.AsyncClient
+
+    def client_factory(**kwargs):
+        return real_async_client(transport=transport, **kwargs)
+
+    mocker.patch(
+        "selfprivacy_api.repositories.users.kanidm_user_repository.httpx.AsyncClient",
+        new=client_factory,
+    )
+    return recorder
+
+
+@pytest.fixture
+def mock_kanidm_domain(mocker):
+    """Pin get_domain() as looked up by the kanidm user repository."""
+    return mocker.patch(
+        "selfprivacy_api.repositories.users.kanidm_user_repository.get_domain",
+        return_value="test.tld",
+    )
+
+
+@pytest.fixture
+def mock_admin_token(mocker):
+    """Pin KanidmAdminToken.get() as looked up by the kanidm user repository."""
+    return mocker.patch(
+        "selfprivacy_api.repositories.users.kanidm_user_repository."
+        "KanidmAdminToken.get",
+        new=mocker.AsyncMock(return_value="token-123"),
+    )

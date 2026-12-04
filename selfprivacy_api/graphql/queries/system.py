@@ -1,21 +1,22 @@
 """Common system information and settings"""
 
 # pylint: disable=too-few-public-methods
+
 import os
 import typing
+
 import strawberry
 from opentelemetry import trace
 
+import selfprivacy_api.actions.ssh as ssh_actions
+import selfprivacy_api.actions.system as system_actions
 from selfprivacy_api.graphql.common_types.dns import DnsRecord
-
 from selfprivacy_api.graphql.queries.common import Alert, Severity
 from selfprivacy_api.graphql.queries.providers import DnsProvider, ServerProvider
 from selfprivacy_api.jobs import Jobs
 from selfprivacy_api.jobs.migrate_to_binds import is_bind_migrated
 from selfprivacy_api.services import ServiceManager
 from selfprivacy_api.utils import ReadUserData
-import selfprivacy_api.actions.system as system_actions
-import selfprivacy_api.actions.ssh as ssh_actions
 
 tracer = trace.get_tracer(__name__)
 
@@ -31,6 +32,11 @@ class SystemDomainInfo:
     @strawberry.field
     async def required_dns_records(self) -> typing.List[DnsRecord]:
         """Collect all required DNS records for all services"""
+        # No registrar-managed DNS (provider == NONE: tunnel / onion / self-managed) → there is nowhere to
+        # enter records, so return an empty list instead of listing irrelevant A/CAA records. (self.provider
+        # may be the enum member or the raw "NONE" string depending on construction, so compare by value.)
+        if getattr(self.provider, "value", self.provider) == "NONE":
+            return []
         with tracer.start_as_current_span("SystemDomainInfo.required_dns_records"):
             return [
                 DnsRecord(

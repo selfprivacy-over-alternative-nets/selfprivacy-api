@@ -1,6 +1,9 @@
 from selfprivacy_api.migrations.migration import Migration
 
-from selfprivacy_api.services.flake_service_manager import FlakeServiceManager
+from selfprivacy_api.services.flake_service_manager import (
+    FlakeServiceManager,
+    get_sp_module_url,
+)
 from selfprivacy_api.utils import ReadUserData, WriteUserData
 from selfprivacy_api.utils.block_devices import BlockDevices
 
@@ -15,7 +18,7 @@ class AddMonitoring(Migration):
         return "Adds the Monitoring if it is not present."
 
     async def is_migration_needed(self) -> bool:
-        with FlakeServiceManager() as manager:
+        async with FlakeServiceManager() as manager:
             if "monitoring" not in manager.services:
                 return True
         with ReadUserData() as data:
@@ -24,10 +27,10 @@ class AddMonitoring(Migration):
         return False
 
     async def migrate(self) -> None:
-        with FlakeServiceManager() as manager:
+        async with FlakeServiceManager() as manager:
             if "monitoring" not in manager.services:
-                manager.services["monitoring"] = (
-                    "git+https://git.selfprivacy.org/SelfPrivacy/selfprivacy-nixos-config.git?ref=flakes&dir=sp-modules/monitoring"
+                manager.services["monitoring"] = get_sp_module_url(
+                    manager.nixos_config, "monitoring"
                 )
         with WriteUserData() as data:
             if "monitoring" not in data["modules"]:

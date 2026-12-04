@@ -22,7 +22,6 @@ from selfprivacy_api.jobs import Jobs, JobStatus, Job
 from selfprivacy_api.jobs.upgrade_system import rebuild_system
 from selfprivacy_api.actions.system import add_rebuild_job
 
-
 _ = gettext.gettext
 
 SNAPSHOT_CACHE_TTL_HOURS = 12
@@ -230,8 +229,8 @@ async def do_full_restore(job: Job) -> None:
         Jobs.update(
             job,
             JobStatus.RUNNING,
-            status_text=_("restoring %(service_name)s")
-            % {"service_name": snap.service_name},
+            status_text=_("restoring %(service_name)s"),
+            status_text_args={"service_name": snap.service_name},
             progress=progress,
         )
 

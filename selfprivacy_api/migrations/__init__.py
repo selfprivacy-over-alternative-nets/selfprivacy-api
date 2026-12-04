@@ -4,7 +4,7 @@ migrations which cannot be performed from the NixOS configuration file changes.
 These migrations are checked and ran before every start of the API.
 
 You can disable certain migrations if needed by creating an array
-at api.skippedMigrations in userdata.json and populating it
+at api.skippedMigrations in secrets.json and populating it
 with IDs of the migrations to skip.
 Adding DISABLE_ALL to that array disables the migrations module entirely.
 """
@@ -17,8 +17,10 @@ from selfprivacy_api.migrations.write_token_to_redis import WriteTokenToRedis
 from selfprivacy_api.migrations.check_for_system_rebuild_jobs import (
     CheckForSystemRebuildJobs,
 )
-from selfprivacy_api.migrations.add_roundcube import AddRoundcube
 from selfprivacy_api.migrations.add_monitoring import AddMonitoring
+from selfprivacy_api.migrations.configure_hetzner_bootloader import (
+    ConfigureHetznerBootloader,
+)
 from selfprivacy_api.migrations.migrate_users_from_json import MigrateUsersFromJson
 from selfprivacy_api.migrations.add_postgres_location import AddPostgresLocation
 from selfprivacy_api.migrations.replace_blockdevices_to_uuid import (
@@ -26,18 +28,20 @@ from selfprivacy_api.migrations.replace_blockdevices_to_uuid import (
 )
 
 from selfprivacy_api.migrations.switch_to_flakes import SwitchToFlakes
+from selfprivacy_api.migrations.merge_sp_modules_flake import MergeSpModulesFlake
 
 logger = logging.getLogger(__name__)
 
 migrations = [
     WriteTokenToRedis(),
     CheckForSystemRebuildJobs(),
-    AddMonitoring(),
-    AddRoundcube(),
+    MergeSpModulesFlake(),
     MigrateUsersFromJson(),
     AddPostgresLocation(),
     SwitchToFlakes(),
     ReplaceBlockDevicesToUUID(),
+    AddMonitoring(),
+    ConfigureHetznerBootloader(),
 ]
 
 

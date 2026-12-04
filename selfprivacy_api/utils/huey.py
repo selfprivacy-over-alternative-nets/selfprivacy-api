@@ -6,7 +6,9 @@ import atexit
 from os import environ
 from typing import Optional
 from huey import RedisHuey
+from huey.signals import SIGNAL_ERROR
 
+from selfprivacy_api.utils.otel import OTEL_ENABLED
 from selfprivacy_api.utils.redis_pool import RedisPool
 
 HUEY_DATABASE_NUMBER = 10
@@ -63,13 +65,58 @@ class HueyAsyncHelper:
             raise e
 
 
+class TracedRedisHuey(RedisHuey):
+    def _execute(self, task, timestamp):
+        if not OTEL_ENABLED:
+            return super()._execute(task, timestamp)
+
+        from opentelemetry import trace
+
+        task_name = getattr(task, "name", task.__class__.__name__)
+        tracer = trace.get_tracer(__name__)
+        with tracer.start_as_current_span(f"huey.task {task_name}") as span:
+            span.set_attribute("huey.task_name", task_name)
+            span.set_attribute("huey.task_id", task.id)
+            return super()._execute(task, timestamp)
+
+
 # Singleton instance containing the huey database.
-huey = RedisHuey(
+huey = TracedRedisHuey(
     "selfprivacy-api",
     url=RedisPool.connection_url(dbnumber=HUEY_DATABASE_NUMBER),
     immediate=immediate(),
     utc=True,
 )
+
+@huey.signal(SIGNAL_ERROR)
+def _mark_job_failed_on_task_error(signal, task, exc=None):
+    """Mark a task's Job as ERROR when the task raises an unhandled exception.
+
+    Without this, an uncaught exception in a task (e.g. a missing binary in the
+    service PATH) leaves the associated Job stuck in RUNNING forever, which the
+    app renders as an infinite spinner. Marking the Job ERROR makes the failure
+    visible to the user instead.
+    """
+    # Lazy import to avoid an import cycle at module load time.
+    from selfprivacy_api.jobs import Job, Jobs, JobStatus
+
+    try:
+        candidates = list(getattr(task, "args", ()) or ()) + list(
+            (getattr(task, "kwargs", {}) or {}).values()
+        )
+        job = next((c for c in candidates if isinstance(c, Job)), None)
+        if job is None:
+            return
+        Jobs.update(
+            job=job,
+            status=JobStatus.ERROR,
+            status_text="Task failed unexpectedly",
+            error=f"{type(exc).__name__}: {exc}" if exc is not None else "Task failed",
+        )
+    except Exception:
+        # An error handler must never raise.
+        pass
+
 
 huey_async_helper = HueyAsyncHelper()
 

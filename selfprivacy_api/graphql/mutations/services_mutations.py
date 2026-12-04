@@ -8,33 +8,27 @@ import strawberry
 from opentelemetry import trace
 from strawberry.types import Info
 
+from selfprivacy_api.actions.services import (
+    move_service,
+)
+from selfprivacy_api.exceptions.abstract_exception import AbstractException
+from selfprivacy_api.graphql import IsAuthenticated
+from selfprivacy_api.graphql.common_types.jobs import job_to_api_job, translate_job
+from selfprivacy_api.graphql.common_types.service import (
+    Service,
+    service_to_graphql_service,
+)
+from selfprivacy_api.graphql.mutations.mutation_interface import (
+    GenericJobMutationReturn,
+    GenericMutationReturn,
+)
+from selfprivacy_api.jobs import JobStatus
+from selfprivacy_api.services import ServiceManager
 from selfprivacy_api.utils import pretty_error
 from selfprivacy_api.utils.localization import (
     TranslateSystemMessage as t,
     get_locale,
 )
-from selfprivacy_api.graphql import IsAuthenticated
-from selfprivacy_api.graphql.common_types.jobs import job_to_api_job
-from selfprivacy_api.jobs import JobStatus
-
-
-from selfprivacy_api.graphql.mutations.mutation_interface import (
-    GenericJobMutationReturn,
-    GenericMutationReturn,
-)
-from selfprivacy_api.graphql.common_types.service import (
-    Service,
-    service_to_graphql_service,
-)
-from selfprivacy_api.graphql.common_types.jobs import translate_job
-
-from selfprivacy_api.actions.services import (
-    move_service,
-    ServiceNotFoundError,
-    VolumeNotFoundError,
-)
-
-from selfprivacy_api.services import ServiceManager
 
 tracer = trace.get_tracer(__name__)
 
@@ -133,7 +127,7 @@ class ServicesMutations:
                         message=t.translate(text=SERVICE_NOT_FOUND, locale=locale),
                         code=404,
                     )
-                service.enable()
+                await service.enable()
             except Exception as e:
                 return ServiceMutationReturn(
                     success=False,
@@ -166,11 +160,11 @@ class ServicesMutations:
                         message=t.translate(text=SERVICE_NOT_FOUND, locale=locale),
                         code=404,
                     )
-                service.disable()
-            except Exception as e:
+                await service.disable()
+            except Exception as error:
                 return ServiceMutationReturn(
                     success=False,
-                    message=pretty_error(e),
+                    message=pretty_error(error),
                     code=400,
                 )
             return ServiceMutationReturn(
@@ -277,28 +271,28 @@ class ServicesMutations:
                 )
             try:
                 service.set_configuration(input.configuration)
-                return ServiceMutationReturn(
-                    success=True,
-                    message=t.translate(
-                        text=_("Service configuration updated."), locale=locale
-                    ),
-                    code=200,
-                    service=await service_to_graphql_service(service),
-                )
-            except ValueError as e:
+            except ValueError as error:
                 return ServiceMutationReturn(
                     success=False,
-                    message=e.args[0],
+                    message=error.args[0],
                     code=400,
                     service=await service_to_graphql_service(service),
                 )
-            except Exception as e:
+            except Exception as error:
                 return ServiceMutationReturn(
                     success=False,
-                    message=pretty_error(e),
+                    message=pretty_error(error),
                     code=400,
                     service=await service_to_graphql_service(service),
                 )
+            return ServiceMutationReturn(
+                success=True,
+                message=t.translate(
+                    text=_("Service configuration updated."), locale=locale
+                ),
+                code=200,
+                service=await service_to_graphql_service(service),
+            )
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
     async def move_service(
@@ -329,17 +323,16 @@ class ServicesMutations:
 
             try:
                 job = await move_service(input.service_id, input.location)
-
-            except (ServiceNotFoundError, VolumeNotFoundError) as error:
+            except AbstractException as error:
                 return ServiceJobMutationReturn(
                     success=False,
                     message=error.get_error_message(locale=locale),
-                    code=404,
+                    code=error.code,
                 )
-            except Exception as e:
+            except Exception as error:
                 return ServiceJobMutationReturn(
                     success=False,
-                    message=pretty_error(e),
+                    message=pretty_error(error),
                     code=400,
                     service=await service_to_graphql_service(service),
                 )

@@ -32,17 +32,7 @@ from selfprivacy_api.services.moving import (
     MoveError,
     move_data_to_volume,
 )
-
-# Tor subpath URL mapping (service_id -> nginx path)
-_TOR_SERVICE_PATHS = {
-    "nextcloud": "/nextcloud/",
-    "gitea": "/git/",
-    "jitsi-meet": "/jitsi/",
-    "matrix": "/_matrix/",
-    "monitoring": "/prometheus/",
-    "selfprivacy-api": "/api/",
-}
-
+from selfprivacy_api.services.onion_routing import TOR_SERVICE_PATHS
 
 DEFAULT_START_STOP_TIMEOUT = 5 * 60
 
@@ -97,7 +87,7 @@ class Service(ABC):
         """
         domain = get_domain()
         if domain and domain.endswith(".onion"):
-            path = _TOR_SERVICE_PATHS.get(cls.get_id())
+            path = TOR_SERVICE_PATHS.get(cls.get_id())
             if path:
                 return f"https://{domain}{path}"
         subdomain = cls.get_subdomain()
@@ -177,7 +167,7 @@ class Service(ABC):
             return user_data.get("modules", {}).get(name, {}).get("enable", False)
 
     @classmethod
-    def is_installed(cls) -> bool:
+    async def is_installed(cls) -> bool:
         """
         `True` if the service is installed.
         `False` if there is no module data in user data
@@ -252,12 +242,12 @@ class Service(ABC):
             user_data["modules"][name]["enable"] = enable
 
     @classmethod
-    def enable(cls):
+    async def enable(cls):
         """Enable the service. Usually this means enabling systemd unit."""
         cls._set_enable(True)
 
     @classmethod
-    def disable(cls):
+    async def disable(cls):
         """Disable the service. Usually this means disabling systemd unit."""
         cls._set_enable(False)
 
