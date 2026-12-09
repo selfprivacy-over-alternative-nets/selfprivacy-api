@@ -88,6 +88,7 @@ huey = TracedRedisHuey(
     utc=True,
 )
 
+
 @huey.signal(SIGNAL_ERROR)
 def _mark_job_failed_on_task_error(signal, task, exc=None):
     """Mark a task's Job as ERROR when the task raises an unhandled exception.
