@@ -11,6 +11,7 @@ import selfprivacy_api.services as service_module
 from selfprivacy_api.services import ServiceManager
 from selfprivacy_api.services.service import Service, ServiceStatus
 from selfprivacy_api.services.test_service import DummyService
+from selfprivacy_api.graphql.common_types.service import config_item_to_graphql
 
 from tests.common import generate_service_query
 from tests.test_graphql.common import assert_empty, assert_ok, get_data
@@ -112,9 +113,9 @@ def only_dummy_service_and_api(
 
 
 @pytest.fixture()
-def mock_check_volume(mocker):
+def mock_assert_can_move_to_volume(mocker):
     mock = mocker.patch(
-        "selfprivacy_api.services.service.check_volume",
+        "selfprivacy_api.services.service.assert_can_move_to_volume",
         autospec=True,
         return_value=None,
     )
@@ -368,6 +369,83 @@ def test_get_services(authorized_client, only_dummy_service):
     assert api_dummy_service["url"] == "https://test.test-domain.tld"
 
 
+@pytest.mark.parametrize("item_type", ["int", "future", "secret", "section"])
+def test_config_item_to_graphql_skips_unsupported_type(item_type, caplog):
+    assert config_item_to_graphql({"id": "future", "type": item_type}) is None
+    assert item_type in caplog.text
+    assert "future" in caplog.text
+
+
+@pytest.mark.parametrize("unsupported_only", [False, True])
+def test_services_configuration_skips_unsupported_items(
+    authorized_client, only_dummy_service, mocker, unsupported_only
+):
+    supported = {
+        "flag": {
+            "id": "flag",
+            "type": "bool",
+            "description": "A toggle",
+            "widget": "switch",
+            "value": True,
+            "default_value": False,
+            "weight": 3,
+        },
+        "name": {
+            "id": "name",
+            "type": "string",
+            "description": "A name",
+            "widget": "text",
+            "value": "custom",
+            "default_value": "default",
+            "weight": 1,
+        },
+        "mode": {
+            "id": "mode",
+            "type": "enum",
+            "description": "A choice",
+            "widget": "select",
+            "value": "a",
+            "default_value": "b",
+            "options": ["a", "b"],
+            "weight": 2,
+        },
+    }
+    config = {} if unsupported_only else supported
+    config["future"] = {"id": "future", "type": "future", "weight": 0}
+    config["number"] = {"id": "number", "type": "int", "weight": 4}
+    mocker.patch.object(only_dummy_service, "get_configuration", return_value=config)
+    response = authorized_client.post(
+        "/graphql",
+        json={
+            "query": """{
+                services { allServices { id configuration {
+                    fieldId type
+                    ... on BoolConfigItem { boolValue: value }
+                    ... on StringConfigItem { stringValue: value }
+                    ... on EnumConfigItem { enumValue: value options }
+                } } }
+            }"""
+        },
+    )
+    services = get_data(response)["services"]["allServices"]
+    assert len(services) == 1
+    assert services[0]["id"] == only_dummy_service.get_id()
+    assert services[0]["configuration"] == (
+        []
+        if unsupported_only
+        else [
+            {"fieldId": "name", "type": "string", "stringValue": "custom"},
+            {
+                "fieldId": "mode",
+                "type": "enum",
+                "enumValue": "a",
+                "options": ["a", "b"],
+            },
+            {"fieldId": "flag", "type": "bool", "boolValue": True},
+        ]
+    )
+
+
 def test_enable_return_value(authorized_client, only_dummy_service):
     dummy_service = only_dummy_service
     mutation_response = api_enable(authorized_client, dummy_service)
@@ -613,7 +691,26 @@ def test_move_no_such_volume(authorized_client, only_dummy_service):
     data = get_data(mutation_response)["services"]["moveService"]
     assert_notfound(data)
 
-    assert data["service"] is None
+    assert data["service"] is not None
+    assert data["job"] is None
+
+
+def test_move_to_unmounted_volume_without_fsavail(
+    authorized_client, dummy_service, mock_lsblk_devices
+):
+    root, target = LSBLK_BLOCKDEVICES_DICTS
+    mock_lsblk_devices.return_value = [
+        root,
+        {**target, "fsavail": None, "mountpoints": [None]},
+    ]
+    BlockDevices().update()
+    dummy_service.set_drive(root["name"])
+
+    response = api_move(authorized_client, dummy_service, target["name"])
+
+    data = get_data(response)["services"]["moveService"]
+    assert_errorcode(data, 503)
+    assert data["message"] == "Volume sda2 is not mounted."
     assert data["job"] is None
 
 
@@ -655,13 +752,18 @@ def test_graphql_move_service_without_folders_on_old_volume(
     mutation_response = api_move(authorized_client, dummy_service, target)
 
     data = get_data(mutation_response)["services"]["moveService"]
-    assert_errorcode(data, 400)
-    assert "sda2/test_service is not found" in data["message"]
+    assert_errorcode(data, 500)
+    assert "sda2/test_service was not found" in data["message"]
 
 
 @pytest.mark.asyncio
 async def test_move_empty(
-    authorized_client, generic_userdata, mock_check_volume, dummy_service, fp, mocker
+    authorized_client,
+    generic_userdata,
+    mock_assert_can_move_to_volume,
+    dummy_service,
+    fp,
+    mocker,
 ):
     """
     A reregister of uninitialized service with no data.
@@ -714,7 +816,7 @@ async def test_move_empty(
 def test_graphql_move_service(
     authorized_client,
     generic_userdata,
-    mock_check_volume,
+    mock_assert_can_move_to_volume,
     dummy_service_with_binds,
     fp,
     mocker,

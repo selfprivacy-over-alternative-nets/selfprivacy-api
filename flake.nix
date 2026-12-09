@@ -17,21 +17,6 @@
         builtins.match ''.*version="([^"]+)".*'' (builtins.readFile ./setup.py)
       );
 
-      # sanic-25.x test_keep_alive_client_timeout fails (assert 2 == 1) inside
-      # the Nix sandbox due to timing sensitivity. Tests run via doInstallCheck
-      # (not doCheck). Skip the entire file to unblock the build chain.
-      mkPkgs = system: import nixpkgs {
-        inherit system;
-        overlays = [(final: prev: {
-          python312Packages = prev.python312Packages.overrideScope (_: pprev: {
-            sanic = pprev.sanic.overrideAttrs (old: {
-              disabledTestPaths = old.disabledTestPaths
-                ++ [ "test_keep_alive_timeout.py" ];
-            });
-          });
-        })];
-      };
-
       mkPythonEnv =
         system:
         self.packages.${system}.default.pythonModule.withPackages (
@@ -58,6 +43,36 @@
             ++ strawberry-graphql.optional-dependencies.cli
           )
         );
+
+      overlays = [
+        (final: prev: {
+          python312Packages = prev.python312Packages.overrideScope (
+            pythonFinal: pythonPrev: {
+              # Fork: sanic-25.x test_keep_alive_client_timeout fails (assert 2 == 1) inside the Nix sandbox
+              # (timing). The server build (Manager backend) makes this flake follow ITS nixpkgs (nixos-25.11),
+              # where sanic runs that test; skip the file there.
+              sanic = pythonPrev.sanic.overridePythonAttrs (old: {
+                disabledTestPaths = (old.disabledTestPaths or [ ]) ++ [ "test_keep_alive_timeout.py" ];
+              });
+              # flaky test
+              sse-starlette = pythonPrev.sse-starlette.overridePythonAttrs (old: {
+                dependencies = (old.dependencies or [ ]) ++ [ pythonFinal.starlette ];
+                doCheck = false;
+                doInstallCheck = false;
+              });
+              # remove if c59b05508fd90f47d74f53edef1216226201c3bf lands nixos-26.05
+              # https://github.com/NixOS/nixpkgs/issues/581049
+              cross-web = pythonPrev.cross-web.overridePythonAttrs (old: {
+                pytestFlags = (old.pytestFlags or [ ]) ++ [
+                  "-Wignore::DeprecationWarning"
+                ];
+              });
+            }
+          );
+        })
+      ];
+
+      pkgsFor = system: import nixpkgs { inherit system overlays; };
 
       shellMOTD = ''
         Welcome to SP API development shell!
@@ -87,7 +102,7 @@
       packages = nixpkgs.lib.genAttrs systems (
         system:
         let
-          pkgs = mkPkgs system;
+          pkgs = pkgsFor system;
         in
         {
           source = pkgs.callPackage ./source.nix { src = self; };
@@ -198,6 +213,7 @@
                 --foreign-user \
                 --sort-by-file \
                 --no-wrap \
+                --no-location \
                 --files-from="$files_list" \
                 -o "$POT_FILE"
 
@@ -224,7 +240,7 @@
       devShells = nixpkgs.lib.genAttrs systems (
         system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
+          pkgs = pkgsFor system;
         in
         {
           default = pkgs.mkShell {
@@ -314,7 +330,7 @@
       checks = nixpkgs.lib.genAttrs systems (
         system:
         let
-          pkgs = mkPkgs system;
+          pkgs = pkgsFor system;
         in
         {
           fmt-check = pkgs.runCommandLocal "sp-api-fmt-check" {

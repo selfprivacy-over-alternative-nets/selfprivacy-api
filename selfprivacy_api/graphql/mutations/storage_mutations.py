@@ -60,7 +60,14 @@ class StorageMutations:
                     code=404,
                     message=t.translate(text=VOLUME_NOT_FOUND, locale=locale),
                 )
-            volume.resize()
+            if not volume.resize():
+                return GenericMutationReturn(
+                    success=False,
+                    code=500,
+                    message=t.translate(
+                        text=_("Could not resize volume"), locale=locale
+                    ),
+                )
             return GenericMutationReturn(
                 success=True,
                 code=200,

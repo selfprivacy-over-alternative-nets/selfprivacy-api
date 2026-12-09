@@ -1,14 +1,17 @@
 import logging
-from abc import ABC, abstractmethod
+from typing import Any
 
 from selfprivacy_api.utils.localization import (
     DEFAULT_LOCALE,
+    render_message,
 )
 
 logger = logging.getLogger(__name__)
 
+ErrorMessageTemplate = tuple[str, dict[str, Any]]
 
-class AbstractException(Exception, ABC):
+
+class AbstractException(Exception):
     """
     SelfPrivacy API standard for Exceptions.
 
@@ -30,10 +33,13 @@ class AbstractException(Exception, ABC):
     # HTTP status code to return
     code: int = 400
 
-    @abstractmethod
+    def get_message_template(self) -> ErrorMessageTemplate | None:
+        """Return a gettext message ID and JSON-serializable format arguments, if available."""
+        return None
+
     def get_error_message(self, locale: str = DEFAULT_LOCALE) -> str:
         """
-        Return a translatable error message.
+        Render the message template, if available. Override for custom rendering.
 
         Error message style guide (3 parts)
 
@@ -86,3 +92,9 @@ class AbstractException(Exception, ABC):
                 ),
             }
         """
+        template = self.get_message_template()
+        if template is None:
+            return super().__str__() or type(self).__name__
+
+        text, args = template
+        return render_message(text, locale, args)

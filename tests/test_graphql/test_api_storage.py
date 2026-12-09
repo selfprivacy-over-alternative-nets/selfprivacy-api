@@ -135,6 +135,20 @@ def test_graphql_resize_volume(authorized_client, mock_block_devices_return_true
     assert response.json()["data"]["resizeVolume"]["success"] is True
 
 
+def test_graphql_resize_volume_failure(
+    authorized_client, mock_block_devices_return_true, mocker
+):
+    mocker.patch.object(BlockDeviceMockReturnTrue, "resize", return_value=False)
+    response = authorized_client.post(
+        "/graphql",
+        json={"query": API_RESIZE_VOLUME_MUTATION, "variables": {"name": "sdx"}},
+    )
+    assert response.status_code == 200
+    result = response.json()["data"]["resizeVolume"]
+    assert result["code"] == 500
+    assert result["success"] is False
+
+
 API_MOUNT_VOLUME_MUTATION = """
 mutation mountVolume($name: String!) {
     mountVolume(name: $name) {

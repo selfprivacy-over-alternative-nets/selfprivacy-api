@@ -18,7 +18,7 @@ from huey import crontab
 from selfprivacy_api.services import ServiceManager, Service
 from selfprivacy_api.backup import Backups
 from selfprivacy_api.backup.jobs import add_autobackup_job
-from selfprivacy_api.jobs import Jobs, JobStatus, Job
+from selfprivacy_api.jobs import Jobs, JobStatus, Job, job_error_message
 from selfprivacy_api.jobs.upgrade_system import rebuild_system
 from selfprivacy_api.actions.system import add_rebuild_job
 
@@ -40,11 +40,8 @@ def validate_datetime(dt: datetime) -> bool:
 
 
 def report_job_error(error: Exception, job: Job):
-    Jobs.update(
-        job,
-        status=JobStatus.ERROR,
-        error=type(error).__name__ + ": " + str(error),
-    )
+    error_text, error_args = job_error_message(error, include_type=True)
+    Jobs.update(job, status=JobStatus.ERROR, error=error_text, error_args=error_args)
 
 
 # huey tasks need to return something
@@ -68,8 +65,8 @@ def prune_autobackup_snapshots(job: Job) -> bool:
     Jobs.update(job, JobStatus.RUNNING)
     try:
         huey_async_helper.run_async(Backups.prune_all_autosnaps())
-    except Exception as e:
-        Jobs.update(job, JobStatus.ERROR, error=type(e).__name__ + ":" + str(e))
+    except Exception as error:
+        report_job_error(error, job)
         return False
 
     Jobs.update(job, JobStatus.FINISHED)

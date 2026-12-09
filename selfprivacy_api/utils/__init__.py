@@ -6,7 +6,6 @@ import datetime
 import glob
 import json
 import os
-import subprocess
 from contextlib import contextmanager
 from enum import Enum
 from traceback import format_tb as format_traceback
@@ -69,6 +68,10 @@ def get_domain():
     """Get domain from userdata.json"""
     with ReadUserData() as user_data:
         return user_data["domain"]
+
+
+def get_kanidm_url() -> str:
+    return f"https://auth.{get_domain()}"
 
 
 # {path: ((st_mtime_ns, st_size, st_ino), parsed_data)}
@@ -252,20 +255,6 @@ def get_dkim_key(domain: str, parse: bool = True) -> Optional[str]:
                 dkim = parse_dkim(dkim)
         return dkim
     return None
-
-
-def hash_password(password):
-    hashing_command = ["mkpasswd", "-m", "sha-512", password]
-    password_hash_process_descriptor = subprocess.Popen(
-        hashing_command,
-        shell=False,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-    )
-    hashed_password = password_hash_process_descriptor.communicate()[0]
-    hashed_password = hashed_password.decode("ascii")
-    hashed_password = hashed_password.rstrip()
-    return hashed_password
 
 
 def write_to_log(message):

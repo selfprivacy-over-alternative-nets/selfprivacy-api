@@ -11,7 +11,7 @@ The locales are loaded into the memory at the api startup and kept in a singleto
 from abc import ABC, abstractmethod
 import gettext
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from importlib.resources import files as pkg_files
 
 from opentelemetry import trace
@@ -60,6 +60,27 @@ class TranslateSystemMessage(Translation):
             _DOMAIN, localedir=str(_LOCALE_DIR), languages=[locale], fallback=True
         )
         return t.gettext(text)
+
+
+def message_arg(text: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Keep a nested gettext message serializable until its locale is known."""
+    return {"msgid": text, "args": args}
+
+
+def render_message(text: str, locale: str, args: dict[str, Any] | None = None) -> str:
+    """Translate a message and any nested arguments created with message_arg."""
+    translated = TranslateSystemMessage.translate(text=text, locale=locale)
+    if not args:
+        return translated
+
+    return translated % {
+        key: (
+            render_message(value["msgid"], locale, value.get("args"))
+            if isinstance(value, dict) and isinstance(value.get("msgid"), str)
+            else value
+        )
+        for key, value in args.items()
+    }
 
 
 def get_locale(info):

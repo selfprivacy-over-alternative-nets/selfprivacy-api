@@ -6,7 +6,7 @@ from selfprivacy_api.models.tokens.new_device_key import NewDeviceKey
 
 
 def test_recovery_key_expired_utcnaive():
-    expiration = datetime.utcnow() - timedelta(minutes=5)
+    expiration = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=5)
     key = RecoveryKey.generate(expiration=expiration, uses_left=2)
     assert not key.is_valid()
 

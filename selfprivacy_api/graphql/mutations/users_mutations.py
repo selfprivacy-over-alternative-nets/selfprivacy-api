@@ -9,6 +9,9 @@ import strawberry
 from opentelemetry import trace
 from strawberry.types import Info
 
+from selfprivacy_api.actions.kanidm_credential_type import (
+    set_kanidm_minimum_credential_type as set_kanidm_minimum_credential_type_action,
+)
 from selfprivacy_api.actions.ssh import (
     create_ssh_key as create_ssh_key_action,
     remove_ssh_key as remove_ssh_key_action,
@@ -22,6 +25,10 @@ from selfprivacy_api.actions.users import (
 from selfprivacy_api.exceptions import PLEASE_UPDATE_APP_TEXT
 from selfprivacy_api.exceptions.abstract_exception import AbstractException
 from selfprivacy_api.graphql import IsAuthenticated
+from selfprivacy_api.graphql.common_types.user import User
+from selfprivacy_api.graphql.common_types.kanidm_credential_type import (
+    KanidmCredentialTypeMutationReturn,
+)
 from selfprivacy_api.graphql.common_types.user import (
     PasswordResetLinkReturn,
     UserMutationReturn,
@@ -30,6 +37,8 @@ from selfprivacy_api.graphql.common_types.user import (
 from selfprivacy_api.graphql.mutations.mutation_interface import (
     GenericMutationReturn,
 )
+from selfprivacy_api.models.kanidm_credential_type import KanidmCredentialType
+from selfprivacy_api.utils.graphql import generic_mutation_error, mutation_error_fields
 from selfprivacy_api.utils.localization import (
     TranslateSystemMessage as t,
     get_locale,
@@ -44,17 +53,8 @@ FAILED_TO_SETUP_SSO_PASSWORD_TEXT = _(
 )
 
 
-async def return_failed_mutation_return(
-    message: str,
-    code: int = 400,
-    username: Optional[str] = None,
-) -> UserMutationReturn:
-    return UserMutationReturn(
-        success=False,
-        message=str(message),
-        code=code,
-        user=await get_user_by_username(username) if username else None,
-    )
+async def get_user_or_none(username: str | None) -> User | None:
+    return await get_user_by_username(username) if username else None
 
 
 @strawberry.input
@@ -62,7 +62,7 @@ class UserMutationInput:
     """Input type for user mutation"""
 
     username: str
-    directmemberof: Optional[list[str]] = strawberry.field(default_factory=list)
+    directmemberof: Optional[list[str]] = None
     password: Optional[str] = None
     display_name: Optional[str] = None
 
@@ -78,6 +78,28 @@ class SshMutationInput:
 @strawberry.type
 class UsersMutations:
     """Mutations change user settings"""
+
+    @strawberry.mutation(permission_classes=[IsAuthenticated])
+    async def set_kanidm_minimum_credential_type(
+        self, minimum_credential_type: KanidmCredentialType, info: Info
+    ) -> KanidmCredentialTypeMutationReturn:
+        locale = get_locale(info=info)
+
+        try:
+            await set_kanidm_minimum_credential_type_action(
+                minimum_credential_type=minimum_credential_type
+            )
+        except Exception as error:
+            return KanidmCredentialTypeMutationReturn(
+                **mutation_error_fields(error, locale),
+            )
+
+        return KanidmCredentialTypeMutationReturn(
+            success=True,
+            message="Success",
+            code=200,
+            minimum_credential_type=minimum_credential_type,
+        )
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
     async def create_user(
@@ -98,17 +120,10 @@ class UsersMutations:
                     directmemberof=user.directmemberof,
                     displayname=user.display_name,
                 )
-            except AbstractException as error:
-                return await return_failed_mutation_return(
-                    message=error.get_error_message(locale=locale),
-                    code=error.code,
-                    username=user.username,
-                )
             except Exception as error:
-                return await return_failed_mutation_return(
-                    message=str(error),
-                    code=400,
-                    username=user.username,
+                return UserMutationReturn(
+                    **mutation_error_fields(error, locale),
+                    user=await get_user_or_none(user.username),
                 )
 
             if user.password:
@@ -137,18 +152,8 @@ class UsersMutations:
         ):
             try:
                 await delete_user_action(username)
-            except AbstractException as error:
-                return GenericMutationReturn(
-                    success=False,
-                    message=error.get_error_message(locale=locale),
-                    code=error.code,
-                )
             except Exception as error:
-                return GenericMutationReturn(
-                    success=False,
-                    message=str(error),
-                    code=400,
-                )
+                return generic_mutation_error(error, locale)
             return GenericMutationReturn(
                 success=True,
                 message=t.translate(text=_("User deleted"), locale=locale),
@@ -175,17 +180,10 @@ class UsersMutations:
                     directmemberof=user.directmemberof,
                     displayname=user.display_name,
                 )
-            except AbstractException as error:
-                return await return_failed_mutation_return(
-                    message=error.get_error_message(locale=locale),
-                    username=user.username,
-                    code=error.code,
-                )
             except Exception as error:
-                return await return_failed_mutation_return(
-                    message=str(error),
-                    username=user.username,
-                    code=400,
+                return UserMutationReturn(
+                    **mutation_error_fields(error, locale),
+                    user=await get_user_or_none(user.username),
                 )
 
             if user.password:
@@ -218,15 +216,9 @@ class UsersMutations:
         ):
             try:
                 create_ssh_key_action(ssh_input.username, ssh_input.ssh_key)
-            except AbstractException as error:
-                return await return_failed_mutation_return(
-                    message=error.get_error_message(locale=locale),
-                    code=error.code,
-                )
             except Exception as error:
-                return await return_failed_mutation_return(
-                    message=str(error),
-                    code=500,
+                return UserMutationReturn(
+                    **mutation_error_fields(error, locale), user=None
                 )
             return UserMutationReturn(
                 success=True,
@@ -252,17 +244,9 @@ class UsersMutations:
         ):
             try:
                 remove_ssh_key_action(ssh_input.username, ssh_input.ssh_key)
-            except AbstractException as error:
-                return UserMutationReturn(
-                    success=False,
-                    message=error.get_error_message(locale=locale),
-                    code=error.code,
-                )
             except Exception as error:
                 return UserMutationReturn(
-                    success=False,
-                    message=str(error),
-                    code=500,
+                    **mutation_error_fields(error, locale), user=None
                 )
             return UserMutationReturn(
                 success=True,
@@ -289,17 +273,9 @@ class UsersMutations:
                 password_reset_link = await generate_password_reset_link_action(
                     username=username
                 )
-            except AbstractException as error:
-                return PasswordResetLinkReturn(
-                    success=False,
-                    message=error.get_error_message(locale=locale),
-                    code=error.code,
-                )
             except Exception as error:
                 return PasswordResetLinkReturn(
-                    success=False,
-                    message=str(error),
-                    code=400,
+                    **mutation_error_fields(error, locale),
                 )
             return PasswordResetLinkReturn(
                 success=True,

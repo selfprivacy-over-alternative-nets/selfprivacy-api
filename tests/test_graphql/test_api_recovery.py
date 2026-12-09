@@ -316,11 +316,11 @@ def test_graphql_generate_recovery_key_backend_unavailable(authorized_client, mo
     )
 
     output = get_data(response)["api"]["getNewRecoveryApiKey"]
-    assert_errorcode(output, 400)
+    assert_errorcode(output, 500)
     assert output["key"] is None
 
 
-def test_graphql_use_recovery_key_backend_unavailable(client, mocker):
+def test_graphql_use_recovery_key_backend_unavailable(client, mocker, caplog):
     mocker.patch(
         "selfprivacy_api.graphql.mutations.api_mutations.use_mnemonic_recovery_token",
         side_effect=ConnectionError("Redis is unavailable"),
@@ -337,5 +337,8 @@ def test_graphql_use_recovery_key_backend_unavailable(client, mocker):
     )
 
     output = get_data(response)["api"]["useRecoveryApiKey"]
-    assert_errorcode(output, 400)
+    assert_errorcode(output, 500)
+    assert output["message"] == "An internal server error occurred."
     assert output["token"] is None
+    assert "Traceback (most recent call last)" in caplog.text
+    assert "ConnectionError: Redis is unavailable" in caplog.text

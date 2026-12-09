@@ -10,7 +10,7 @@ from selfprivacy_api.utils.block_devices import (
     BlockDevice,
     BlockDevices,
     get_block_device,
-    resize_block_device,
+    resize_ext_fs_device,
 )
 from tests.common import read_json
 
@@ -103,7 +103,7 @@ def test_create_block_device_object(lsblk_singular_mock, authorized_client):
 
 
 def test_resize_block_device(lsblk_singular_mock, authorized_client):
-    result = resize_block_device("sdb")
+    result = resize_ext_fs_device("sdb")
     assert result is True
     assert lsblk_singular_mock.call_count == 1
     assert lsblk_singular_mock.call_args[0][0] == [
@@ -113,7 +113,7 @@ def test_resize_block_device(lsblk_singular_mock, authorized_client):
 
 
 def test_resize_block_device_failed(failed_check_output_mock, authorized_client):
-    result = resize_block_device("sdb")
+    result = resize_ext_fs_device("sdb")
     assert result is False
     assert failed_check_output_mock.call_count == 1
     assert failed_check_output_mock.call_args[0][0] == [
@@ -145,6 +145,59 @@ VOLUME_LSBLK_OUTPUT = b"""
    ]
 }
 """
+
+
+def test_resize_btrfs_volume_uses_selected_device_and_volume_mount(mocker):
+    device = json.loads(VOLUME_LSBLK_OUTPUT)["blockdevices"][0]
+    device.update(
+        fstype="btrfs", mountpoints=["/var/lib/nextcloud", "/volumes/volume-1"]
+    )
+    volume = BlockDevice(device)
+    run = mocker.patch(
+        "selfprivacy_api.utils.block_devices.subprocess.check_output",
+        side_effect=[
+            b'{"device-stats":[{"devid":1,"device":"/dev/sda"},'
+            b'{"devid":2,"device":"/dev/sdb"}]}',
+            b"",
+        ],
+    )
+
+    assert volume.canonical_name == "volume-1"
+    assert volume.is_usable_partition()
+    assert volume.resize()
+    assert not volume.locked
+    assert run.call_args_list == [
+        mocker.call(
+            ["btrfs", "--format", "json", "device", "stats", "/volumes/volume-1"]
+        ),
+        mocker.call(["btrfs", "filesystem", "resize", "2:max", "/volumes/volume-1"]),
+    ]
+
+
+def test_resize_btrfs_does_not_resize_unrelated_device(mocker):
+    device = json.loads(VOLUME_LSBLK_OUTPUT)["blockdevices"][0]
+    device.update(fstype="btrfs")
+    volume = BlockDevice(device)
+    run = mocker.patch(
+        "selfprivacy_api.utils.block_devices.subprocess.check_output",
+        return_value=b'{"device-stats":[{"devid":1,"device":"/dev/sda"}]}',
+    )
+
+    assert not volume.resize()
+    run.assert_called_once_with(
+        ["btrfs", "--format", "json", "device", "stats", "/volumes/sdb"]
+    )
+    assert not volume.locked
+
+
+def test_resize_btrfs_requires_a_mountpoint(mocker):
+    device = json.loads(VOLUME_LSBLK_OUTPUT)["blockdevices"][0]
+    device.update(fstype="btrfs", mountpoints=[None])
+    volume = BlockDevice(device)
+    run = mocker.patch("selfprivacy_api.utils.block_devices.subprocess.check_output")
+
+    assert not volume.resize()
+    run.assert_not_called()
 
 
 def test_create_block_device(lsblk_singular_mock, authorized_client):
@@ -182,7 +235,7 @@ def test_block_devices_equal(lsblk_singular_mock, authorized_client):
 @pytest.fixture
 def resize_block_mock(mocker):
     mock = mocker.patch(
-        "selfprivacy_api.utils.block_devices.resize_block_device",
+        "selfprivacy_api.utils.block_devices.resize_ext_fs_device",
         autospec=True,
         return_value=True,
     )
@@ -449,6 +502,18 @@ def test_get_block_devices(lsblk_full_mock, authorized_client, generic_userdata)
     assert sdb.model == "Volume"
     assert sdb.serial == "21378102"
     assert sdb.type == "disk"
+
+    device_data = json.loads(VOLUME_LSBLK_OUTPUT)["blockdevices"][0]
+    device_data["fssize"] = None
+    sdb.update_from_dict(device_data)
+    assert sdb.fssize is None
+
+    lsblk_data = json.loads(FULL_LSBLK_OUTPUT)
+    lsblk_data["blockdevices"][1] = device_data
+    lsblk_full_mock.return_value = json.dumps(lsblk_data).encode()
+    BlockDevices().update()
+    assert BlockDevices().get_block_devices() == [sda1]
+    assert BlockDevices().get_block_device_by_canonical_name("sdb") is None
 
 
 def test_get_block_device(lsblk_full_mock, authorized_client, generic_userdata):

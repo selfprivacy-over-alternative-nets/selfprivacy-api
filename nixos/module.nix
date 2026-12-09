@@ -105,6 +105,7 @@ in
     };
 
     systemd = {
+      tmpfiles.rules = [ "d /run/selfprivacy-api 0700 root root -" ];
       services = {
         selfprivacy-api = {
           description = "API Server used to control system from the mobile application";
@@ -113,6 +114,7 @@ in
             // {
               HOME = "/root";
               PYTHONUNBUFFERED = "1";
+              SSL_CERT_FILE = config.security.pki.caBundle;
               SP_API_OTEL_ENABLED = toString cfg.opentelemetry.enable;
               KANIDM_ADMIN_TOKEN_FILE =
                 sp.passthru.auth.mkServiceAccountTokenFP unix-user;
@@ -135,6 +137,7 @@ in
               }
             );
           path = [
+            pkgs.btrfs-progs
             "/var/"
             "/var/dkim/"
             pkgs.coreutils
@@ -173,6 +176,7 @@ in
             // {
               HOME = "/root";
               PYTHONUNBUFFERED = "1";
+              SSL_CERT_FILE = config.security.pki.caBundle;
               SP_API_OTEL_ENABLED = toString cfg.opentelemetry.enable;
             }
             // config.networking.proxy.envVars

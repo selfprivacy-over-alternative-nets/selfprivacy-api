@@ -1,0 +1,792 @@
+# SELFPPRIVACY API TRANSLATION TEMPLATE
+# Copyright (C) 2025
+# This file is distributed under the same license as the SelfPrivacy API package.
+# FIRST AUTHOR <dettlaff@riseup.net>, 2025.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: 1.0\n"
+"Report-Msgid-Bugs-To: https://git.selfprivacy.org/SelfPrivacy/selfprivacy-rest-api/issues\n"
+"POT-Creation-Date: 1970-01-01 00:00+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: sl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Error while trying to get the Kanidm minimum credential type: Kanidm did not return a valid \"credential_type_minimum\" value for the group idm_all_persons."
+msgstr ""
+
+#, python-format
+msgid "Move %(service)s"
+msgstr ""
+
+#, python-format
+msgid "Moving %(service)s data to %(volume)s"
+msgstr ""
+
+msgid "Rebuild system"
+msgstr ""
+
+msgid "Applying the new system configuration by building the new NixOS generation."
+msgstr ""
+
+msgid "Upgrade system"
+msgstr ""
+
+msgid "Upgrading the system to the latest version."
+msgstr ""
+
+msgid "Uploading backup"
+msgstr ""
+
+msgid "Backup finished"
+msgstr ""
+
+msgid "Waiting for pre-restore backup"
+msgstr ""
+
+#, python-format
+msgid "Restoring from %(snapshot_id)s"
+msgstr ""
+
+#, python-format
+msgid "Restore failed with %(error)s, reverting to %(snapshot_id)s"
+msgstr ""
+
+#, python-format
+msgid "Restore failed with %(error)s, reverted to %(snapshot_id)s"
+msgstr ""
+
+msgid "Stopping the service"
+msgstr ""
+
+msgid "Restarting the service"
+msgstr ""
+
+msgid "Automatic backup"
+msgstr ""
+
+#, python-format
+msgid "Scheduled backup for services: %(pretty_service_list)s"
+msgstr ""
+
+#, python-format
+msgid "Cannot start a backup of %(service_id)s, another operation is running: %(op_type)s"
+msgstr ""
+
+#, python-format
+msgid "Backup %(display_name)s"
+msgstr ""
+
+#, python-format
+msgid "Backing up %(display_name)s"
+msgstr ""
+
+#, python-format
+msgid "Cannot start a restore of %(service_id)s, another operation is running: %(op_type)s"
+msgstr ""
+
+msgid "Total restore"
+msgstr ""
+
+msgid "Restoring all enabled services"
+msgstr ""
+
+msgid "Total backup"
+msgstr ""
+
+msgid "Backing up all the enabled services"
+msgstr ""
+
+#, python-format
+msgid "Restore %(display_name)s"
+msgstr ""
+
+#, python-format
+msgid "Restoring %(display_name)s from %(snapshot_id)s"
+msgstr ""
+
+msgid "Finding the last autobackup session"
+msgstr ""
+
+#, python-format
+msgid "restoring %(service_name)s"
+msgstr ""
+
+msgid "rebuilding system"
+msgstr ""
+
+msgid "Your SelfPrivacy app is out of date, please update it to use new features."
+msgstr ""
+
+msgid ""
+"Please report it to our support chats:\n"
+"#chat:selfprivacy.org on Matrix or @selprivacy_chat on Telegram."
+msgstr ""
+
+msgid "The API is using the wrong user repository."
+msgstr ""
+
+msgid "Kanidm is the identity and authentication service that manages users and access to system services."
+msgstr ""
+
+msgid "In some cases, a Kanidm update may introduce breaking changes affecting the API, CLI commands, or configuration compatibility."
+msgstr ""
+
+msgid ""
+"Console commands to debug:\n"
+"\"systemctl status kanidm.service\"\n"
+"\"journalctl -u kanidm.service -f\""
+msgstr ""
+
+#, python-format
+msgid ""
+"An error occurred during a request to Kanidm.\n"
+"%(KANIDM_DESCRIPTION)s\n"
+"%(description)s\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
+"\n"
+"Endpoint: %(endpoint)s\n"
+"Method: %(method)s\n"
+"Error: %(error)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Kanidm returned an empty response.\n"
+"%(KANIDM_DESCRIPTION)s\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
+"\n"
+"Endpoint: %(endpoint)s\n"
+"Method: %(method)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Kanidm returned an unknown type response.\n"
+"%(KANIDM_DESCRIPTION)s\n"
+"%(KANIDM_PROBLEMS)s\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
+"\n"
+"Endpoint: %(endpoint)s\n"
+"Method: %(method)s\n"
+"Response: %(response)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Failed to get access to Kanidm admin account:\n"
+"The Kanidm CLI did not provide the admin password.\n"
+"%(KANIDM_DESCRIPTION)s\n"
+"%(KANIDM_PROBLEMS)s\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
+"\n"
+"%(KANIDM_DEBUG_HELP)s\n"
+"\n"
+"Used command: %(command)s\n"
+"Kanidm's CLI output: %(output)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Kanidm CLI returned an error.\n"
+"%(KANIDM_DESCRIPTION)s\n"
+"%(description)s\n"
+"%(KANIDM_PROBLEMS)s\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
+"\n"
+"Used command: %(command)s\n"
+"Error: %(error)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Couldn't get a valid Kanidm token.\n"
+"%(KANIDM_DESCRIPTION)s\n"
+"%(KANIDM_PROBLEMS)s\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Kanidm didn't return a password reset link.\n"
+"%(KANIDM_DESCRIPTION)s\n"
+"Failed to find \"token\" in data.\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
+"\n"
+"Endpoint: %(endpoint)s\n"
+"Method: %(method)s\n"
+"Data: %(data)s\n"
+msgstr ""
+
+#, python-format
+msgid "No such service: %(service_id)s. %(REPORT_IT_TO_SUPPORT_CHATS)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Service modules cannot be changed because legacy service modules have not been migrated.\n"
+"Legacy service module flake is still present.\n"
+"Restart the SelfPrivacy API service to re-run the migration, then try again.\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s"
+msgstr ""
+
+#, python-format
+msgid "No such volume: %(volume_name)s. %(REPORT_IT_TO_SUPPORT_CHATS)s"
+msgstr ""
+
+#, python-format
+msgid "Not enough space on %(volume_display_name)s, failed to move service."
+msgstr ""
+
+#, python-format
+msgid "Volume %(volume_display_name)s is not mounted."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s is not movable."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s is already on volume %(volume_display_name)s."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s cannot be moved as it has no defined storage location."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s cannot be moved as server doesn't use binds."
+msgstr ""
+
+#, python-format
+msgid "No such drive: %(drive_name)s"
+msgstr ""
+
+#, python-format
+msgid "Directory %(path)s was not found."
+msgstr ""
+
+#, python-format
+msgid "%(path)s is not a directory."
+msgstr ""
+
+#, python-format
+msgid "%(path)s is not owned by %(owner)s."
+msgstr ""
+
+#, python-format
+msgid "Cannot bind to a non-existing path: %(path)s"
+msgstr ""
+
+#, python-format
+msgid "Unable to bind %(source)s to %(target)s: %(details)s"
+msgstr ""
+
+#, python-format
+msgid "Cannot unbind a non-existing path: %(path)s"
+msgstr ""
+
+#, python-format
+msgid "Unable to unmount folder %(path)s: %(details)s"
+msgstr ""
+
+#, python-format
+msgid "Unable to set ownership of %(path)s: %(details)s"
+msgstr ""
+
+#, python-format
+msgid "Operation is not supported for system service %(service_name)s."
+msgstr ""
+
+msgid "Key not found"
+msgstr ""
+
+msgid "Key already exists"
+msgstr ""
+
+msgid "Invalid key type. Supported key types: "
+msgstr ""
+
+#, python-format
+msgid ""
+"Command execution failed.\n"
+"%(description)s\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
+"Executed command: %(command)s\n"
+"Output: %(output)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Invalid timezone: %(timezone)s\n"
+"Timezone not in pytz.all_timezones.\n"
+"List of available timezones:\n"
+"https://data.iana.org/time-zones/data/zone.tab"
+msgstr ""
+
+#, python-format
+msgid ""
+"%(description)s\n"
+"%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
+"Command: %(command)s\n"
+"Used regex pattern: %(regex_pattern)s\n"
+"Data: %(data)s"
+msgstr ""
+
+#, python-format
+msgid "The provider %(provider)s requires additional secrets, but they were not provided."
+msgstr ""
+
+#, python-format
+msgid "The provider %(provider)s does not use the provided additional secrets."
+msgstr ""
+
+#, python-format
+msgid "There is no update channel with id %(channel_id)s."
+msgstr ""
+
+msgid "Access token was not found."
+msgstr ""
+
+msgid "Recovery key is not found or no longer valid."
+msgstr ""
+
+msgid "Invalid recovery key."
+msgstr ""
+
+msgid "New device key not found."
+msgstr ""
+
+msgid "The access token you’re trying to delete is currently in use by this device, so removing access is not possible."
+msgstr ""
+
+msgid ""
+"Specified expiration date is in the past. Please provide a future date.\n"
+"If you believe this is a mistake, there may be a problem with the server's date/time settings."
+msgstr ""
+
+msgid "Uses left must be greater than 0."
+msgstr ""
+
+msgid "User not found"
+msgstr ""
+
+#, python-format
+msgid ""
+"User or group not found.\n"
+"Kanidm uses the same error for missing users and groups.%(KANIDM_DESCRIPTION)s\n"
+msgstr ""
+
+msgid "Root user cannot be deleted or modified."
+msgstr ""
+
+#, python-format
+msgid ""
+"Username is in reserved list or have reserved prefix.\n"
+"Reserved prefix: %(forbidden_prefix)s."
+msgstr ""
+
+msgid "Username is in reserved list or have reserved prefix."
+msgstr ""
+
+msgid "User already exists"
+msgstr ""
+
+msgid "Username must be alphanumeric and start with a letter.\n"
+msgstr ""
+
+msgid "Username is too long. Must be less than 32 characters."
+msgstr ""
+
+msgid "Password cannot be empty."
+msgstr ""
+
+msgid "Password cannot contain carriage returns, line feeds, or NUL bytes."
+msgstr ""
+
+msgid "Display name is too long. Must be less than 256 characters."
+msgstr ""
+
+msgid "Recovery key generated"
+msgstr ""
+
+msgid "Recovery key used"
+msgstr ""
+
+msgid "Token refreshed"
+msgstr ""
+
+msgid "Token deleted"
+msgstr ""
+
+msgid "Device api key generated"
+msgstr ""
+
+msgid "New device key deleted"
+msgstr ""
+
+msgid "Token used"
+msgstr ""
+
+msgid "Restore job created"
+msgstr ""
+
+msgid "Nonexistent service:"
+msgstr ""
+
+msgid "Snapshot not found with id:"
+msgstr ""
+
+msgid "Trimming autobackup snapshots"
+msgstr ""
+
+msgid "Pruning the excessive snapshots after the new autobackup quotas are set"
+msgstr ""
+
+msgid "Backup job queued"
+msgstr ""
+
+msgid "Total backup task queued"
+msgstr ""
+
+msgid "Password deleted successfully"
+msgstr ""
+
+msgid "Job removed"
+msgstr ""
+
+msgid "Job not found"
+msgstr ""
+
+msgid "Service not found"
+msgstr ""
+
+msgid "Service enabled."
+msgstr ""
+
+msgid "Service disabled."
+msgstr ""
+
+msgid "Service stopped."
+msgstr ""
+
+msgid "Service started."
+msgstr ""
+
+msgid "Service restarted."
+msgstr ""
+
+#, python-format
+msgid "Service does not exist: %(service_id)s"
+msgstr ""
+
+msgid "Service configuration updated."
+msgstr ""
+
+msgid "Started moving the service."
+msgstr ""
+
+msgid "Service moved."
+msgstr ""
+
+#, python-format
+msgid "While moving service and performing the step '%(status_text)s', an error occurred: %(error)s"
+msgstr ""
+
+msgid "Volume not found"
+msgstr ""
+
+msgid "Could not resize volume"
+msgstr ""
+
+msgid "Volume resize started"
+msgstr ""
+
+msgid "Volume mounted, rebuild the system to apply changes"
+msgstr ""
+
+msgid "Volume not mounted (already mounted?)"
+msgstr ""
+
+msgid "Volume unmounted, rebuild the system to apply changes"
+msgstr ""
+
+msgid "Volume not unmounted (already unmounted?)"
+msgstr ""
+
+msgid "Already migrated to binds"
+msgstr ""
+
+msgid "Migration to binds started, rebuild the system to apply changes"
+msgstr ""
+
+msgid "Timezone changed"
+msgstr ""
+
+msgid "Auto-upgrade settings changed"
+msgstr ""
+
+msgid "OpenTelemetry settings changed"
+msgstr ""
+
+msgid "SSH settings changed"
+msgstr ""
+
+msgid "Starting system rebuild"
+msgstr ""
+
+msgid "Starting system upgrade"
+msgstr ""
+
+msgid "System reboot has started"
+msgstr ""
+
+msgid "There is no repository to pull changes from."
+msgstr ""
+
+msgid "Garbage collector started..."
+msgstr ""
+
+msgid "Provider set"
+msgstr ""
+
+msgid "System update channel updated"
+msgstr ""
+
+msgid "New password applied an an email password. To use Single Sign On, please update the SelfPrivacy app."
+msgstr ""
+
+msgid "User created"
+msgstr ""
+
+msgid "User deleted"
+msgstr ""
+
+msgid "User updated"
+msgstr ""
+
+msgid "New SSH key successfully written"
+msgstr ""
+
+msgid "SSH key successfully removed"
+msgstr ""
+
+msgid "Link successfully created"
+msgstr ""
+
+msgid "Prometheus is not running"
+msgstr ""
+
+msgid "Custom update channel"
+msgstr ""
+
+msgid "Migration already done."
+msgstr ""
+
+msgid "Checking if services are present."
+msgstr ""
+
+msgid "Nextcloud service not found."
+msgstr ""
+
+msgid "Bitwarden service not found."
+msgstr ""
+
+msgid "Gitea service not found."
+msgstr ""
+
+msgid "Pleroma service not found."
+msgstr ""
+
+msgid "Checking if all volumes are available."
+msgstr ""
+
+#, python-format
+msgid "Block device %(block_device_name)s not found."
+msgstr ""
+
+#, python-format
+msgid "Block device %(block_device_name)s not mounted."
+msgstr ""
+
+msgid "Activating binds in NixOS config."
+msgstr ""
+
+msgid "Migrating Nextcloud."
+msgstr ""
+
+msgid "Migrating Bitwarden."
+msgstr ""
+
+msgid "Migrating Gitea."
+msgstr ""
+
+msgid "Migrating Mail server."
+msgstr ""
+
+msgid "Migrating Pleroma."
+msgstr ""
+
+msgid "Migration finished."
+msgstr ""
+
+msgid "Migrate to binds"
+msgstr ""
+
+msgid "Migration required to use the new disk space management."
+msgstr ""
+
+msgid "Garbage collection completed."
+msgstr ""
+
+#, python-format
+msgid "%(size_in_megabytes)s have been cleared"
+msgstr ""
+
+msgid "Cleaning..."
+msgstr ""
+
+msgid "Calculate the number of dead packages..."
+msgstr ""
+
+msgid "Nothing to clear"
+msgstr ""
+
+msgid "System is clear"
+msgstr ""
+
+#, python-format
+msgid "Found %(dead_packages)s packages to remove!"
+msgstr ""
+
+msgid "Garbage collection failed"
+msgstr ""
+
+msgid "Collect garbage"
+msgstr ""
+
+msgid "Cleaning up unused packages"
+msgstr ""
+
+msgid "Starting the system rebuild..."
+msgstr ""
+
+#, python-format
+msgid ""
+"System rebuild timed out. Last log lines:\n"
+"%(logs)s"
+msgstr ""
+
+msgid "Rebuilding the system..."
+msgstr ""
+
+msgid "System rebuilt."
+msgstr ""
+
+#, python-format
+msgid ""
+"System rebuild failed. Last log lines:\n"
+"%(logs)s"
+msgstr ""
+
+msgid "No description found!"
+msgstr ""
+
+msgid "No backup description found!"
+msgstr ""
+
+msgid "Stashing settings"
+msgstr ""
+
+msgid "Moving data to new volume..."
+msgstr ""
+
+msgid "Unmounting folders from old volume..."
+msgstr ""
+
+#, python-format
+msgid "Making sure %(service_name)s owns its files..."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s will not be able to write files: %(error)s"
+msgstr ""
+
+#, python-format
+msgid "Mounting %(service_name)s data..."
+msgstr ""
+
+#, python-format
+msgid "Finishing moving %(service_name)s..."
+msgstr ""
+
+msgid "Performing pre-move checks..."
+msgstr ""
+
+#, python-format
+msgid "%(service_name)s moved successfully (no folders)."
+msgstr ""
+
+#, python-format
+msgid "NOT starting %(service_name)s"
+msgstr ""
+
+#, python-format
+msgid "Stopping %(service_name)s..."
+msgstr ""
+
+msgid "Stopped service, starting the move..."
+msgstr ""
+
+msgid "Move complete, rebuilding..."
+msgstr ""
+
+#, python-format
+msgid "%(service_name)s moved successfully."
+msgstr ""
+
+#, python-format
+msgid "Starting %(service_name)s..."
+msgstr ""
+
+#, python-format
+msgid "Creating a dump of database %(db_name)s"
+msgstr ""
+
+#, python-format
+msgid "Restoring database %(db_name)s"
+msgstr ""
+
+msgid "Stable channel"
+msgstr ""
+
+msgid "Latest tested release of SelfPrivacy system"
+msgstr ""
+
+msgid "An internal server error occurred."
+msgstr ""
+
+msgid "Error logging in to Kanidm"
+msgstr ""
+
+msgid "Error creating Kanidm token"
+msgstr ""
+
+msgid "Error resetting Kanidm admin password"
+msgstr ""
+
+msgid "No JSON found in Kanidm response."
+msgstr ""
+
+msgid "Kanidm is not responding to requests."
+msgstr ""
+
+msgid "We somehow got into unreachable code."
+msgstr ""
+
+msgid "Kanidm access issue"
+msgstr ""

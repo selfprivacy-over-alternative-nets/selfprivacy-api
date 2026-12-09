@@ -4,7 +4,7 @@ import subprocess
 from typing import Iterable, Tuple
 
 from selfprivacy_api.exceptions.system import FailedToFindResult, ShellException
-from selfprivacy_api.jobs import Job, Jobs, JobStatus
+from selfprivacy_api.jobs import Job, Jobs, JobStatus, job_error_message
 from selfprivacy_api.utils.huey import huey
 
 _ = gettext.gettext
@@ -136,20 +136,16 @@ def nix_collect_garbage_task(job: Job):
 
     stream = action_nix_collect_garbage()
 
-    error_message = None
     try:
         process_stream(job, stream, dead_packages)
-    except ShellException as error:
-        error_message = str(error)
-    except FailedToFindResult as error:
-        error_message = error.get_error_message()
-
-    if error_message is not None:
+    except (ShellException, FailedToFindResult) as error:
+        error_text, error_args = job_error_message(error)
         Jobs.update(
             job=job,
             status=JobStatus.ERROR,
             status_text=_("Garbage collection failed"),
-            error=error_message,  # need to translate
+            error=error_text,
+            error_args=error_args,
         )
 
 

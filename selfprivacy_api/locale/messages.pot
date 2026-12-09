@@ -5,7 +5,7 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: SelfPrivacy API 3.8.3\n"
+"Project-Id-Version: SelfPrivacy API 3.9.2\n"
 "Report-Msgid-Bugs-To: https://git.selfprivacy.org/SelfPrivacy/selfprivacy-rest-api/issues\n"
 "POT-Creation-Date: 1970-01-01 00:00+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
@@ -16,130 +16,132 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: selfprivacy_api/actions/services.py:28
+msgid "Error while trying to get the Kanidm minimum credential type: Kanidm did not return a valid \"credential_type_minimum\" value for the group idm_all_persons."
+msgstr ""
+
 #, python-format
 msgid "Move %(service)s"
 msgstr ""
 
-#: selfprivacy_api/actions/services.py:30
 #, python-format
 msgid "Moving %(service)s data to %(volume)s"
 msgstr ""
 
-#: selfprivacy_api/actions/system.py:141
 msgid "Rebuild system"
 msgstr ""
 
-#: selfprivacy_api/actions/system.py:143
 msgid "Applying the new system configuration by building the new NixOS generation."
 msgstr ""
 
-#: selfprivacy_api/actions/system.py:165
 msgid "Upgrade system"
 msgstr ""
 
-#: selfprivacy_api/actions/system.py:166
 msgid "Upgrading the system to the latest version."
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:51
+msgid "Uploading backup"
+msgstr ""
+
+msgid "Backup finished"
+msgstr ""
+
+msgid "Waiting for pre-restore backup"
+msgstr ""
+
+#, python-format
+msgid "Restoring from %(snapshot_id)s"
+msgstr ""
+
+#, python-format
+msgid "Restore failed with %(error)s, reverting to %(snapshot_id)s"
+msgstr ""
+
+#, python-format
+msgid "Restore failed with %(error)s, reverted to %(snapshot_id)s"
+msgstr ""
+
+msgid "Stopping the service"
+msgstr ""
+
+msgid "Restarting the service"
+msgstr ""
+
 msgid "Automatic backup"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:52
 #, python-format
 msgid "Scheduled backup for services: %(pretty_service_list)s"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:61
 #, python-format
 msgid "Cannot start a backup of %(service_id)s, another operation is running: %(op_type)s"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:70
 #, python-format
 msgid "Backup %(display_name)s"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:72
 #, python-format
 msgid "Backing up %(display_name)s"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:80
 #, python-format
 msgid "Cannot start a restore of %(service_id)s, another operation is running: %(op_type)s"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:94
 msgid "Total restore"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:95
 msgid "Restoring all enabled services"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:115
 msgid "Total backup"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:116
 msgid "Backing up all the enabled services"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:130
 #, python-format
 msgid "Restore %(display_name)s"
 msgstr ""
 
-#: selfprivacy_api/backup/jobs.py:132
 #, python-format
 msgid "Restoring %(display_name)s from %(snapshot_id)s"
 msgstr ""
 
-#: selfprivacy_api/backup/tasks.py:213
 msgid "Finding the last autobackup session"
 msgstr ""
 
-#: selfprivacy_api/backup/tasks.py:232
 #, python-format
 msgid "restoring %(service_name)s"
 msgstr ""
 
-#: selfprivacy_api/backup/tasks.py:237
 msgid "rebuilding system"
 msgstr ""
 
-#: selfprivacy_api/exceptions/__init__.py:12
 msgid "Your SelfPrivacy app is out of date, please update it to use new features."
 msgstr ""
 
-#: selfprivacy_api/exceptions/__init__.py:16
 msgid ""
 "Please report it to our support chats:\n"
 "#chat:selfprivacy.org on Matrix or @selprivacy_chat on Telegram."
 msgstr ""
 
-#: selfprivacy_api/exceptions/__init__.py:33
 msgid "The API is using the wrong user repository."
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:15
-msgid "Kanidm is the identity and authentication service that manages users and access to services."
+msgid "Kanidm is the identity and authentication service that manages users and access to system services."
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:19
 msgid "In some cases, a Kanidm update may introduce breaking changes affecting the API, CLI commands, or configuration compatibility."
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:23
 msgid ""
 "Console commands to debug:\n"
-"    'systemctl status kanidm.service'\n"
-"    'journalctl -u kanidm.service'\n"
+"\"systemctl status kanidm.service\"\n"
+"\"journalctl -u kanidm.service -f\""
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:52
 #, python-format
 msgid ""
 "An error occurred during a request to Kanidm.\n"
@@ -152,7 +154,6 @@ msgid ""
 "Error: %(error)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:93
 #, python-format
 msgid ""
 "Kanidm returned an empty response.\n"
@@ -163,7 +164,6 @@ msgid ""
 "Method: %(method)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:131
 #, python-format
 msgid ""
 "Kanidm returned an unknown type response.\n"
@@ -176,11 +176,10 @@ msgid ""
 "Response: %(response)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:171
 #, python-format
 msgid ""
 "Failed to get access to Kanidm admin account:\n"
-"Kanidm CLI did not reset the admin password.\n"
+"The Kanidm CLI did not provide the admin password.\n"
 "%(KANIDM_DESCRIPTION)s\n"
 "%(KANIDM_PROBLEMS)s\n"
 "%(REPORT_IT_TO_SUPPORT_CHATS)s\n"
@@ -191,11 +190,6 @@ msgid ""
 "Kanidm's CLI output: %(output)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:202
-msgid "Error creating Kanidm token"
-msgstr ""
-
-#: selfprivacy_api/exceptions/kanidm.py:214
 #, python-format
 msgid ""
 "Kanidm CLI returned an error.\n"
@@ -208,16 +202,14 @@ msgid ""
 "Error: %(error)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:246
 #, python-format
 msgid ""
-"Сouldn't get a valid Kanidm token.\n"
+"Couldn't get a valid Kanidm token.\n"
 "%(KANIDM_DESCRIPTION)s\n"
 "%(KANIDM_PROBLEMS)s\n"
 "%(REPORT_IT_TO_SUPPORT_CHATS)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/kanidm.py:282
 #, python-format
 msgid ""
 "Kanidm didn't return a password reset link.\n"
@@ -230,12 +222,10 @@ msgid ""
 "Data: %(data)s\n"
 msgstr ""
 
-#: selfprivacy_api/exceptions/services.py:26
 #, python-format
 msgid "No such service: %(service_id)s. %(REPORT_IT_TO_SUPPORT_CHATS)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/services.py:43
 #, python-format
 msgid ""
 "Service modules cannot be changed because legacy service modules have not been migrated.\n"
@@ -244,24 +234,83 @@ msgid ""
 "%(REPORT_IT_TO_SUPPORT_CHATS)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/services.py:67
 #, python-format
 msgid "No such volume: %(volume_name)s. %(REPORT_IT_TO_SUPPORT_CHATS)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/ssh.py:35
+#, python-format
+msgid "Not enough space on %(volume_display_name)s, failed to move service."
+msgstr ""
+
+#, python-format
+msgid "Volume %(volume_display_name)s is not mounted."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s is not movable."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s is already on volume %(volume_display_name)s."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s cannot be moved as it has no defined storage location."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s cannot be moved as server doesn't use binds."
+msgstr ""
+
+#, python-format
+msgid "No such drive: %(drive_name)s"
+msgstr ""
+
+#, python-format
+msgid "Directory %(path)s was not found."
+msgstr ""
+
+#, python-format
+msgid "%(path)s is not a directory."
+msgstr ""
+
+#, python-format
+msgid "%(path)s is not owned by %(owner)s."
+msgstr ""
+
+#, python-format
+msgid "Cannot bind to a non-existing path: %(path)s"
+msgstr ""
+
+#, python-format
+msgid "Unable to bind %(source)s to %(target)s: %(details)s"
+msgstr ""
+
+#, python-format
+msgid "Cannot unbind a non-existing path: %(path)s"
+msgstr ""
+
+#, python-format
+msgid "Unable to unmount folder %(path)s: %(details)s"
+msgstr ""
+
+#, python-format
+msgid "Unable to set ownership of %(path)s: %(details)s"
+msgstr ""
+
+#, python-format
+msgid "Operation is not supported for system service %(service_name)s."
+msgstr ""
+
 msgid "Key not found"
 msgstr ""
 
-#: selfprivacy_api/exceptions/ssh.py:47
 msgid "Key already exists"
 msgstr ""
 
-#: selfprivacy_api/exceptions/ssh.py:58
 msgid "Invalid key type. Supported key types: "
 msgstr ""
 
-#: selfprivacy_api/exceptions/system.py:33
 #, python-format
 msgid ""
 "Command execution failed.\n"
@@ -271,7 +320,6 @@ msgid ""
 "Output: %(output)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/system.py:61
 #, python-format
 msgid ""
 "Invalid timezone: %(timezone)s\n"
@@ -280,7 +328,6 @@ msgid ""
 "https://data.iana.org/time-zones/data/zone.tab"
 msgstr ""
 
-#: selfprivacy_api/exceptions/system.py:89
 #, python-format
 msgid ""
 "%(description)s\n"
@@ -290,466 +337,456 @@ msgid ""
 "Data: %(data)s"
 msgstr ""
 
-#: selfprivacy_api/exceptions/system.py:120
 #, python-format
 msgid "The provider %(provider)s requires additional secrets, but they were not provided."
 msgstr ""
 
-#: selfprivacy_api/exceptions/system.py:139
 #, python-format
 msgid "The provider %(provider)s does not use the provided additional secrets."
 msgstr ""
 
-#: selfprivacy_api/exceptions/tokens.py:22
+#, python-format
+msgid "There is no update channel with id %(channel_id)s."
+msgstr ""
+
 msgid "Access token was not found."
 msgstr ""
 
-#: selfprivacy_api/exceptions/tokens.py:36
 msgid "Recovery key is not found or no longer valid."
 msgstr ""
 
-#: selfprivacy_api/exceptions/tokens.py:47
 msgid "Invalid recovery key."
 msgstr ""
 
-#: selfprivacy_api/exceptions/tokens.py:60
 msgid "New device key not found."
 msgstr ""
 
-#: selfprivacy_api/exceptions/tokens.py:72
 msgid "The access token you’re trying to delete is currently in use by this device, so removing access is not possible."
 msgstr ""
 
-#: selfprivacy_api/exceptions/tokens.py:86
 msgid ""
 "Specified expiration date is in the past. Please provide a future date.\n"
 "If you believe this is a mistake, there may be a problem with the server's date/time settings."
 msgstr ""
 
-#: selfprivacy_api/exceptions/tokens.py:98
 msgid "Uses left must be greater than 0."
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:22
 msgid "User not found"
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:36
 #, python-format
 msgid ""
 "User or group not found.\n"
 "Kanidm uses the same error for missing users and groups.%(KANIDM_DESCRIPTION)s\n"
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:52
 msgid "Root user cannot be deleted or modified."
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:75
 #, python-format
 msgid ""
 "Username is in reserved list or have reserved prefix.\n"
 "Reserved prefix: %(forbidden_prefix)s."
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:83
 msgid "Username is in reserved list or have reserved prefix."
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:97
 msgid "User already exists"
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:108
 msgid "Username must be alphanumeric and start with a letter.\n"
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:121
 msgid "Username is too long. Must be less than 32 characters."
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:133
 msgid "Password cannot be empty."
 msgstr ""
 
-#: selfprivacy_api/exceptions/users.py:144
+msgid "Password cannot contain carriage returns, line feeds, or NUL bytes."
+msgstr ""
+
 msgid "Display name is too long. Must be less than 256 characters."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/api_mutations.py:120
 msgid "Recovery key generated"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/api_mutations.py:163
 msgid "Recovery key used"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/api_mutations.py:208
 msgid "Token refreshed"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/api_mutations.py:247
 msgid "Token deleted"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/api_mutations.py:260
 msgid "Device api key generated"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/api_mutations.py:274
 msgid "New device key deleted"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/api_mutations.py:317
 msgid "Token used"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/backup_mutations.py:52
 msgid "Restore job created"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/backup_mutations.py:53
 msgid "Nonexistent service:"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/backup_mutations.py:54
 msgid "Snapshot not found with id:"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/backup_mutations.py:175
 msgid "Trimming autobackup snapshots"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/backup_mutations.py:180
 msgid "Pruning the excessive snapshots after the new autobackup quotas are set"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/backup_mutations.py:233
 msgid "Backup job queued"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/backup_mutations.py:254
 msgid "Total backup task queued"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/email_passwords_metadata_mutations.py:54
 msgid "Password deleted successfully"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/job_mutations.py:44
 msgid "Job removed"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/job_mutations.py:49
 msgid "Job not found"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:38
 msgid "Service not found"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:140
 msgid "Service enabled."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:172
 msgid "Service disabled."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:195
 msgid "Service stopped."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:218
 msgid "Service started."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:243
 msgid "Service restarted."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:266
-#: selfprivacy_api/graphql/mutations/services_mutations.py:317
 #, python-format
 msgid "Service does not exist: %(service_id)s"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:291
 msgid "Service configuration updated."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:344
 msgid "Started moving the service."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:353
 msgid "Service moved."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/services_mutations.py:363
 #, python-format
 msgid "While moving service and performing the step '%(status_text)s', an error occurred: %(error)s"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/storage_mutations.py:29
 msgid "Volume not found"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/storage_mutations.py:67
+msgid "Could not resize volume"
+msgstr ""
+
 msgid "Volume resize started"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/storage_mutations.py:94
 msgid "Volume mounted, rebuild the system to apply changes"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/storage_mutations.py:102
 msgid "Volume not mounted (already mounted?)"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/storage_mutations.py:130
 msgid "Volume unmounted, rebuild the system to apply changes"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/storage_mutations.py:138
 msgid "Volume not unmounted (already unmounted?)"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/storage_mutations.py:158
 msgid "Already migrated to binds"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/storage_mutations.py:175
 msgid "Migration to binds started, rebuild the system to apply changes"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:113
 msgid "Timezone changed"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:141
 msgid "Auto-upgrade settings changed"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:170
+msgid "OpenTelemetry settings changed"
+msgstr ""
+
 msgid "SSH settings changed"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:186
 msgid "Starting system rebuild"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:227
 msgid "Starting system upgrade"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:247
 msgid "System reboot has started"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:263
 msgid "There is no repository to pull changes from."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:279
 msgid "Garbage collector started..."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/system_mutations.py:308
 msgid "Provider set"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/users_mutations.py:43
+msgid "System update channel updated"
+msgstr ""
+
 msgid "New password applied an an email password. To use Single Sign On, please update the SelfPrivacy app."
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/users_mutations.py:123
 msgid "User created"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/users_mutations.py:154
 msgid "User deleted"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/users_mutations.py:201
 msgid "User updated"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/users_mutations.py:234
 msgid "New SSH key successfully written"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/users_mutations.py:270
 msgid "SSH key successfully removed"
 msgstr ""
 
-#: selfprivacy_api/graphql/mutations/users_mutations.py:306
 msgid "Link successfully created"
 msgstr ""
 
-#: selfprivacy_api/graphql/queries/monitoring.py:24
 msgid "Prometheus is not running"
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:106
+msgid "Custom update channel"
+msgstr ""
+
 msgid "Migration already done."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:114
 msgid "Checking if services are present."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:134
 msgid "Nextcloud service not found."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:142
 msgid "Bitwarden service not found."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:150
 msgid "Gitea service not found."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:158
 msgid "Pleroma service not found."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:166
 msgid "Checking if all volumes are available."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:184
-#: selfprivacy_api/jobs/migrate_to_binds.py:201
 #, python-format
 msgid "Block device %(block_device_name)s not found."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:209
 #, python-format
 msgid "Block device %(block_device_name)s not mounted."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:221
 msgid "Activating binds in NixOS config."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:231
 msgid "Migrating Nextcloud."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:257
 msgid "Migrating Bitwarden."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:293
 msgid "Migrating Gitea."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:315
 msgid "Migrating Mail server."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:346
 msgid "Migrating Pleroma."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:379
-#: selfprivacy_api/jobs/migrate_to_binds.py:380
 msgid "Migration finished."
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:388
 msgid "Migrate to binds"
 msgstr ""
 
-#: selfprivacy_api/jobs/migrate_to_binds.py:389
 msgid "Migration required to use the new disk space management."
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:68
 msgid "Garbage collection completed."
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:69
 #, python-format
 msgid "%(size_in_megabytes)s have been cleared"
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:91
 msgid "Cleaning..."
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:113
 msgid "Calculate the number of dead packages..."
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:124
 msgid "Nothing to clear"
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:125
 msgid "System is clear"
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:133
 #, python-format
 msgid "Found %(dead_packages)s packages to remove!"
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:151
 msgid "Garbage collection failed"
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:159
 msgid "Collect garbage"
 msgstr ""
 
-#: selfprivacy_api/jobs/nix_collect_garbage.py:160
 msgid "Cleaning up unused packages"
 msgstr ""
 
-#: selfprivacy_api/jobs/upgrade_system.py:74
 msgid "Starting the system rebuild..."
 msgstr ""
 
-#: selfprivacy_api/jobs/upgrade_system.py:85
-#: selfprivacy_api/jobs/upgrade_system.py:142
-msgid "System rebuild timed out. Last log lines:\n"
+#, python-format
+msgid ""
+"System rebuild timed out. Last log lines:\n"
+"%(logs)s"
 msgstr ""
 
-#: selfprivacy_api/jobs/upgrade_system.py:92
 msgid "Rebuilding the system..."
 msgstr ""
 
-#: selfprivacy_api/jobs/upgrade_system.py:119
 msgid "System rebuilt."
 msgstr ""
 
-#: selfprivacy_api/jobs/upgrade_system.py:127
-msgid "System rebuild failed. Last log lines:\n"
+#, python-format
+msgid ""
+"System rebuild failed. Last log lines:\n"
+"%(logs)s"
 msgstr ""
 
-#: selfprivacy_api/models/services.py:94
 msgid "No description found!"
 msgstr ""
 
-#: selfprivacy_api/models/services.py:101
 msgid "No backup description found!"
 msgstr ""
 
-#: selfprivacy_api/repositories/users/kanidm_user_repository.py:386
+msgid "Stashing settings"
+msgstr ""
+
+msgid "Moving data to new volume..."
+msgstr ""
+
+msgid "Unmounting folders from old volume..."
+msgstr ""
+
+#, python-format
+msgid "Making sure %(service_name)s owns its files..."
+msgstr ""
+
+#, python-format
+msgid "Service %(service_name)s will not be able to write files: %(error)s"
+msgstr ""
+
+#, python-format
+msgid "Mounting %(service_name)s data..."
+msgstr ""
+
+#, python-format
+msgid "Finishing moving %(service_name)s..."
+msgstr ""
+
+msgid "Performing pre-move checks..."
+msgstr ""
+
+#, python-format
+msgid "%(service_name)s moved successfully (no folders)."
+msgstr ""
+
+#, python-format
+msgid "NOT starting %(service_name)s"
+msgstr ""
+
+#, python-format
+msgid "Stopping %(service_name)s..."
+msgstr ""
+
+msgid "Stopped service, starting the move..."
+msgstr ""
+
+msgid "Move complete, rebuilding..."
+msgstr ""
+
+#, python-format
+msgid "%(service_name)s moved successfully."
+msgstr ""
+
+#, python-format
+msgid "Starting %(service_name)s..."
+msgstr ""
+
+#, python-format
+msgid "Creating a dump of database %(db_name)s"
+msgstr ""
+
+#, python-format
+msgid "Restoring database %(db_name)s"
+msgstr ""
+
+msgid "Stable channel"
+msgstr ""
+
+msgid "Latest tested release of SelfPrivacy system"
+msgstr ""
+
+msgid "An internal server error occurred."
+msgstr ""
+
+msgid "Error logging in to Kanidm"
+msgstr ""
+
+msgid "Error creating Kanidm token"
+msgstr ""
+
+msgid "Error resetting Kanidm admin password"
+msgstr ""
+
 msgid "No JSON found in Kanidm response."
 msgstr ""
 
-#: selfprivacy_api/repositories/users/kanidm_user_repository.py:394
 msgid "Kanidm is not responding to requests."
 msgstr ""
 
-#: selfprivacy_api/repositories/users/kanidm_user_repository.py:425
 msgid "We somehow got into unreachable code."
 msgstr ""
 
-#: selfprivacy_api/repositories/users/kanidm_user_repository.py:453
 msgid "Kanidm access issue"
 msgstr ""

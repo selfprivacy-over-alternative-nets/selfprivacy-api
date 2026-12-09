@@ -14,7 +14,7 @@ def ten_hours_into_future_naive():
 
 
 def ten_hours_into_future_naive_utc():
-    return datetime.utcnow() + timedelta(hours=10)
+    return datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=10)
 
 
 def ten_hours_into_future():
@@ -26,7 +26,7 @@ def ten_minutes_into_past_naive():
 
 
 def ten_minutes_into_past_naive_utc():
-    return datetime.utcnow() - timedelta(minutes=10)
+    return datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
 
 
 def ten_minutes_into_past():
@@ -40,7 +40,7 @@ class NearFuture(datetime):
 
     @classmethod
     def utcnow(cls):
-        return datetime.utcnow() + timedelta(hours=13)
+        return cls.now(timezone.utc).replace(tzinfo=None)
 
 
 def read_json(file_path):

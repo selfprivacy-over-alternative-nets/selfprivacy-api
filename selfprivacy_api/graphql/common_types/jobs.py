@@ -7,7 +7,7 @@ from typing import Optional
 import strawberry
 
 from selfprivacy_api.jobs import Job, Jobs
-from selfprivacy_api.utils.localization import TranslateSystemMessage as t
+from selfprivacy_api.utils.localization import render_message
 
 tracer = trace.get_tracer(__name__)
 
@@ -80,10 +80,7 @@ def translate_job(job: ApiJob, locale: str) -> ApiJob:
         # Why do we return empty strings instead of None at all?
         if text == "":
             return ""
-        translated = t.translate(text=text, locale=locale)
-        if args:
-            return translated % args
-        return translated
+        return render_message(text, locale, args)
 
     return ApiJob(
         uid=job.uid,

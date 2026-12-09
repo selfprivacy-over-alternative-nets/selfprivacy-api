@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import typing
 
@@ -30,16 +31,41 @@ def get_block_device(device_name):
     return lsblk_output["blockdevices"][0]
 
 
-def resize_block_device(block_device) -> bool:
+def resize_ext_fs_device(block_device) -> bool:
     """
     Resize a block device. Return True if successful.
     """
     resize_command = ["resize2fs", block_device]
     try:
         subprocess.check_output(resize_command, shell=False)
-    except subprocess.CalledProcessError:
+    except (OSError, subprocess.CalledProcessError):
         return False
     return True
+
+
+def resize_btrfs_device(block_device: str, mountpoint: str) -> bool:
+    """Grow the selected member of a mounted Btrfs filesystem."""
+    try:
+        output = subprocess.check_output(
+            ["btrfs", "--format", "json", "device", "stats", mountpoint]
+        )
+        target = os.path.realpath(block_device)
+        for device in json.loads(output)["device-stats"]:
+            path, devid = device["device"], device["devid"]
+            if (
+                isinstance(path, str)
+                and path.startswith("/dev/")
+                and os.path.realpath(path) == target
+                and type(devid) is int
+                and devid > 0
+            ):
+                subprocess.check_output(
+                    ["btrfs", "filesystem", "resize", f"{devid}:max", mountpoint]
+                )
+                return True
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+        return False
+    return False
 
 
 class BlockDevice:
@@ -55,7 +81,10 @@ class BlockDevice:
         self.path = device_dict["path"]
         # TODO: maybe parse it as numbers, as in origin?
         self.fsavail = str(device_dict["fsavail"])
-        self.fssize = str(device_dict["fssize"])
+        # Preserve missing filesystem sizes for storage queries.
+        self.fssize = (
+            str(device_dict["fssize"]) if device_dict["fssize"] is not None else None
+        )
         self.fstype = device_dict["fstype"]
         self.fsused = str(device_dict["fsused"])
         self.mountpoints = device_dict["mountpoints"]
@@ -150,19 +179,38 @@ class BlockDevice:
         }
 
     def is_usable_partition(self):
-        if self.type == "rom" or not self.uuid:
+        if self.type == "rom" or not self.uuid or self.fssize is None:
             return False
-        if self.fstype == "ext4":
-            return True
-        return False
+        return self.fstype in ("ext4", "btrfs")
 
-    def resize(self):
-        """
-        Resize the block device.
-        """
-        if not self.locked:
-            self.locked = True
-            resize_block_device(self.path)
+    def resize(self) -> bool:
+        """Grow the filesystem to the available size of its block device."""
+        if self.locked:
+            return False
+        self.locked = True
+        try:
+            if self.fstype == "ext4":
+                return resize_ext_fs_device(self.path)
+            if self.fstype == "btrfs":
+                mounts = [
+                    mount
+                    for mount in self.mountpoints
+                    if isinstance(mount, str) and mount.startswith("/")
+                ]
+                if not mounts:
+                    return False
+                # Prefer the filesystem's regular mount over a service bind mount.
+                mountpoint = min(
+                    mounts,
+                    key=lambda mount: (
+                        mount != "/",
+                        not mount.startswith("/volumes/"),
+                        len(mount),
+                    ),
+                )
+                return resize_btrfs_device(self.path, mountpoint)
+            return False
+        finally:
             self.locked = False
 
     def mount(self) -> bool:

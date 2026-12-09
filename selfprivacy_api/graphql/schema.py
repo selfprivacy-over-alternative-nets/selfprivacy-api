@@ -2,7 +2,6 @@
 
 # pylint: disable=too-few-public-methods
 
-import asyncio
 from typing import AsyncGenerator, List
 
 import strawberry
@@ -183,7 +182,7 @@ async def authenticated(info: Info) -> bool:
 
 async def reject_if_unauthenticated(info: Info):
     if not await authenticated(info):
-        raise Exception(IsAuthenticated().message)
+        IsAuthenticated().on_unauthorized()
 
 
 @strawberry.type
@@ -197,8 +196,10 @@ class Subscription:
     async def job_updates(self, info: Info) -> AsyncGenerator[List[ApiJob], None]:
         await reject_if_unauthenticated(info)
 
-        connection_params = info.context.get("connection_params")
+        connection_params = info.context.get("connection_params") or {}
         locales_raw = connection_params.get("Accept-Language")
+        if not locales_raw:
+            locales_raw = info.context["request"].headers.get("Accept-Language")
 
         if locales_raw:
             locale = Localization().get_locale(locales_raw)
@@ -206,14 +207,6 @@ class Subscription:
             locale = DEFAULT_LOCALE
 
         return job_update_generator(locale=locale)
-
-    @strawberry.subscription
-    # Used for testing, consider deletion to shrink attack surface
-    async def count(self, info: Info) -> AsyncGenerator[int, None]:
-        await reject_if_unauthenticated(info)
-        for i in range(10):
-            yield i
-            await asyncio.sleep(0.5)
 
     @strawberry.subscription
     async def log_entries(self, info: Info) -> AsyncGenerator[LogEntry, None]:
