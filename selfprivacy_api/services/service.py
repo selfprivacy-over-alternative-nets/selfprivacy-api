@@ -39,6 +39,7 @@ from selfprivacy_api.services.moving import (
     move_data_to_volume,
 )
 from selfprivacy_api.services.onion_routing import TOR_SERVICE_PATHS
+import selfprivacy_api.actions.tor as tor_actions
 
 DEFAULT_START_STOP_TIMEOUT = 5 * 60
 
@@ -99,6 +100,14 @@ class Service(ABC):
                 return f"https://{domain}{path}"
         subdomain = cls.get_subdomain()
         return f"https://{subdomain}.{domain}"
+
+    def get_onion_url(self) -> Optional[str]:
+        """
+        The url of the service over Tor: its onion address of its own, while Tor is on and the
+        service's `onion` setting is on (the API's while Tor is on). None otherwise.
+        """
+        address = tor_actions.get_onion_address(self.get_id())
+        return f"https://{address}" if address else None
 
     @classmethod
     def get_subdomain(cls) -> Optional[str]:

@@ -3,6 +3,7 @@
 # pylint: disable=too-few-public-methods
 
 import gettext
+from typing import Optional
 
 import strawberry
 from opentelemetry import trace
@@ -10,6 +11,7 @@ from strawberry.types import Info
 
 import selfprivacy_api.actions.otel as otel_actions
 import selfprivacy_api.actions.ssh as ssh_actions
+import selfprivacy_api.actions.tor as tor_actions
 import selfprivacy_api.actions.system as system_actions
 from selfprivacy_api.graphql.common_types.dns import DnsRecord
 from selfprivacy_api.graphql.common_types.system import (
@@ -142,6 +144,25 @@ async def get_ssh_settings() -> SshSettings:
     )
 
 
+@strawberry.type
+class TorSettings:
+    """Tor: whether the server is reachable over Tor too, and the API's onion address"""
+
+    enable: bool
+    onion_address: Optional[str] = strawberry.field(
+        description="The API's onion address while Tor is on and Tor has made it; null otherwise."
+    )
+
+
+@tracer.start_as_current_span("get_tor_settings")
+async def get_tor_settings() -> TorSettings:
+    """Get Tor settings"""
+    return TorSettings(
+        enable=tor_actions.get_tor_settings().enable,
+        onion_address=tor_actions.get_onion_address(),
+    )
+
+
 @tracer.start_as_current_span("get_system_timezone")
 async def get_system_timezone() -> str:
     """Get system timezone"""
@@ -160,6 +181,7 @@ class SystemSettings:
     )
     ssh: SshSettings = strawberry.field(resolver=get_ssh_settings)
     timezone: str = strawberry.field(resolver=get_system_timezone)
+    tor: TorSettings = strawberry.field(resolver=get_tor_settings)
 
 
 @tracer.start_as_current_span("get_system_version")

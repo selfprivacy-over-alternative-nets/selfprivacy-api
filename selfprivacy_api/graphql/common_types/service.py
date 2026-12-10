@@ -217,6 +217,9 @@ class Service:
     backup_description: str
     status: ServiceStatusEnum
     url: Optional[str]
+    onion_url: Optional[str] = strawberry.field(
+        description="The service over Tor: its own onion address, while Tor is on and its `onion` setting is on."
+    )
     license: List[LicenseType]
     homepage: Optional[str]
     source_page: Optional[str]
@@ -298,6 +301,7 @@ async def service_to_graphql_service(service: ServiceInterface) -> Service:
         backup_description=service.get_backup_description(),
         status=ServiceStatusEnum((await service.get_status()).value),
         url=service.get_url(),
+        onion_url=service.get_onion_url(),
         is_system_service=service.is_system_service(),
         license=[
             LicenseType.from_pydantic(license) for license in service.get_license()

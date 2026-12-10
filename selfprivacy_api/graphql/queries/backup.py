@@ -55,6 +55,7 @@ def tombstone_service(service_id: str) -> Service:
         is_enabled=False,
         status=ServiceStatusEnum.OFF,
         url=None,
+        onion_url=None,
         can_be_backed_up=False,
         backup_description="",
         is_installed=False,

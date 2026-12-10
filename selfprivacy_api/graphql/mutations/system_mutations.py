@@ -3,6 +3,7 @@
 # pylint: disable=too-few-public-methods
 
 import gettext
+from typing import Optional
 
 import strawberry
 from opentelemetry import trace
@@ -11,6 +12,7 @@ from strawberry.types import Info
 import selfprivacy_api.actions.otel as otel_actions
 import selfprivacy_api.actions.ssh as ssh_actions
 import selfprivacy_api.actions.system as system_actions
+import selfprivacy_api.actions.tor as tor_actions
 from selfprivacy_api.actions.system import set_dns_provider
 from selfprivacy_api.exceptions.abstract_exception import AbstractException
 from selfprivacy_api.exceptions.system import ShellException
@@ -64,6 +66,14 @@ class SSHSettingsMutationReturn(MutationReturnInterface):
 
 
 @strawberry.type
+class TorSettingsMutationReturn(MutationReturnInterface):
+    """A return type for after changing Tor settings"""
+
+    enable: bool
+    onion_address: Optional[str]
+
+
+@strawberry.type
 class OpenTelemetrySettingsMutationReturn(MutationReturnInterface):
     """Result of an OpenTelemetry settings change."""
 
@@ -76,6 +86,13 @@ class SSHSettingsInput:
 
     enable: bool
     password_authentication: bool | None = None
+
+
+@strawberry.input
+class TorSettingsInput:
+    """Input type for Tor settings"""
+
+    enable: bool
 
 
 @strawberry.input
@@ -248,6 +265,27 @@ class SystemMutations:
                 code=200,
                 enable=new_settings.enable,
                 password_authentication=new_settings.passwordAuthentication,
+            )
+
+    @strawberry.mutation(permission_classes=[IsAuthenticated])
+    def change_tor_settings(
+        self, settings: TorSettingsInput, info: Info
+    ) -> TorSettingsMutationReturn:
+        """Make the server reachable over Tor too, or not. Takes effect with the next system rebuild."""
+        locale = get_locale(info=info)
+
+        with tracer.start_as_current_span(
+            "change_tor_settings_mutation",
+            attributes={"enable": str(settings.enable)},
+        ):
+            tor_actions.set_tor_settings(enable=settings.enable)
+
+            return TorSettingsMutationReturn(
+                success=True,
+                message=t.translate(text=_("Tor settings changed"), locale=locale),
+                code=200,
+                enable=tor_actions.get_tor_settings().enable,
+                onion_address=tor_actions.get_onion_address(),
             )
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
