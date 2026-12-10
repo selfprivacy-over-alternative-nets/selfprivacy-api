@@ -8,8 +8,10 @@ from selfprivacy_api.services.onion_routing import TOR_SERVICE_PATHS
 from selfprivacy_api.services.test_service import DummyService
 from selfprivacy_api.services import ServiceManager
 from selfprivacy_api.services.prometheus import Prometheus
-from selfprivacy_api.repositories.users import ACTIVE_USERS_PROVIDER
 from selfprivacy_api.repositories.users.json_user_repository import JsonUserRepository
+from selfprivacy_api.repositories.users.kanidm_user_repository import (
+    KanidmUserRepository,
+)
 
 ONION = "teststesting12345.onion"
 DOMAIN = "example.tld"
@@ -145,8 +147,30 @@ def test_prometheus_get_url_normal_domain(mocker):
 # ── Section 7.5: User repository ─────────────────────────────────────────────
 
 
-def test_active_users_provider_is_json():
-    assert ACTIVE_USERS_PROVIDER is JsonUserRepository
+def _users_provider_with(monkeypatch, value):
+    import importlib
+
+    import selfprivacy_api.repositories.users as users
+
+    if value is None:
+        monkeypatch.delenv(users.USERS_ENV, raising=False)
+    else:
+        monkeypatch.setenv(users.USERS_ENV, value)
+    try:
+        return importlib.reload(users).ACTIVE_USERS_PROVIDER
+    finally:
+        monkeypatch.undo()
+        importlib.reload(users)
+
+
+def test_active_users_provider_is_kanidm_by_default(monkeypatch):
+    # upstream's own server configuration (Kanidm): the installed server
+    assert _users_provider_with(monkeypatch, None) is KanidmUserRepository
+
+
+def test_active_users_provider_is_json_when_asked(monkeypatch):
+    # Manager's Tor-only VM and HTTPS test modules: no Kanidm there
+    assert _users_provider_with(monkeypatch, "json") is JsonUserRepository
 
 
 def test_json_user_repository_instantiates(generic_userdata):
