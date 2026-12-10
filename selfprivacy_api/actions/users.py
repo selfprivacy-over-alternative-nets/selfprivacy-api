@@ -259,7 +259,9 @@ async def generate_password_reset_link(username: str) -> str:
 
 
 async def get_groups() -> list[Group]:
+    # Fork: a server without Kanidm (SELFPRIVACY_USERS=json: Manager's test VMs) has no groups. The app reads them on its
+    # users page; upstream answers an error here, which filled the test VM's log.
     if ACTIVE_USERS_PROVIDER == JsonUserRepository:
-        raise ApiUsingWrongUserRepository
+        return []
 
     return await ACTIVE_USERS_PROVIDER.get_groups()
