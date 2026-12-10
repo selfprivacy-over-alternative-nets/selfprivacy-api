@@ -9,6 +9,7 @@ from selfprivacy_api.repositories.users.kanidm_user_repository import (
     SP_DEFAULT_GROUPS,
     KanidmUserRepository,
 )
+from selfprivacy_api.repositories.users import ACTIVE_USERS_PROVIDER
 from selfprivacy_api.repositories.users.json_user_repository import JsonUserRepository
 from selfprivacy_api.actions.email_passwords import add_email_password_hash
 
@@ -58,6 +59,10 @@ class MigrateUsersFromJson(Migration):
         return "Migrate users to kanidm, passwords to redis."
 
     async def is_migration_needed(self) -> bool:
+        # Fork: a server without Kanidm (SELFPRIVACY_USERS=json: Manager's test VMs) keeps its users in userdata.json, so
+        # there is nothing to move — and asking Kanidm would reset its admin password with a kanidmd that is not installed.
+        if ACTIVE_USERS_PROVIDER == JsonUserRepository:
+            return False
         if await self._get_users_to_migrate():
             return True
         return False
