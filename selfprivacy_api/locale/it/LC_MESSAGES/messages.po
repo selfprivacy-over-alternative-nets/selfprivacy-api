@@ -622,6 +622,10 @@ msgstr "Impostazioni SSH modificate"
 msgid "SSH settings changed"
 msgstr "Impostazioni SSH modificate"
 
+#, fuzzy
+msgid "Tor settings changed"
+msgstr "Impostazioni SSH modificate"
+
 msgid "Starting system rebuild"
 msgstr "Avvio ricostruzione del sistema"
 

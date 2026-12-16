@@ -631,6 +631,10 @@ msgstr "Настройки OpenTelemetry изменены"
 msgid "SSH settings changed"
 msgstr "Настройки SSH изменены"
 
+#, fuzzy
+msgid "Tor settings changed"
+msgstr "Настройки SSH изменены"
+
 msgid "Starting system rebuild"
 msgstr "Запуск пересборки системы"
 

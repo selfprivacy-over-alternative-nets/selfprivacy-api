@@ -536,6 +536,9 @@ msgstr ""
 msgid "SSH settings changed"
 msgstr ""
 
+msgid "Tor settings changed"
+msgstr ""
+
 msgid "Starting system rebuild"
 msgstr ""
 
